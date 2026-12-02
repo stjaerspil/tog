@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tog.Web/Tog.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tog.Web.Tests/Tog.Web.Tests.csproj" />
+  </Folder>
+</Solution>

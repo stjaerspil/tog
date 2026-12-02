@@ -1,0 +1,106 @@
+// Kopieret fra age-of-stjaer @ 5732eca
+import { chromium, devices } from 'playwright';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Adressen på en kørende vært (docker run -p 8080:8080 ...). */
+export const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:8080';
+
+/** iPad i liggende format (først) og en telefon med touch, og en PC med mus. */
+export const SIZES = {
+  ipad: { ...devices['iPad (gen 7) landscape'] },
+  telefon: { ...devices['iPhone 13 landscape'] },
+  pc: { ...devices['Desktop Chrome'] },
+};
+
+export async function launch() {
+  // PW_CHROMIUM peger på en lokal Chromium, hvis Playwrights egen ikke er installeret.
+  return chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+}
+
+/**
+ * Åbn siden og saml konsolfejl og CSP-brud. Portalen svarer ikke på en lokal adresse, og det er i orden.
+ * Som standard kun prøvekortet fra fase 2 (uden banevalg), som kameraets tests bruger. Spillets tests giver selv en sti.
+ */
+export async function open(browser, size, sti = '/?kort=proeve') {
+  const context = await browser.newContext(SIZES[size]);
+  // Portalen svarer ikke på en lokal adresse. Afvis kaldene med det samme, så siden ikke venter på dem (load-hændelsen
+  // venter på portalens script), og testene ikke afhænger af, om portalen kan nås fra CI.
+  await context.route(/^https:\/\/([a-z0-9-]+\.)?stjaerspillet\.dk\//, (r) => r.abort());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    // Portalens SDK og /api/v1/mig afviser localhost. Det er forventet og ikke en fejl i spillet.
+    if (/stjaerspillet\.dk/.test(text) || /Failed to load resource/.test(text)) return;
+    errors.push(text);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      console.error(`CSP-brud: ${e.violatedDirective} ${e.blockedURI}`);
+    });
+  });
+  await page.goto(BASE_URL + sti);
+  return { context, page, errors };
+}
+
+export async function screenshot(page, name) {
+  const dir = process.env.SCREENSHOT_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: join(dir, `${name}.png`) });
+}
+
+/**
+ * Rigtige berøringer med flere fingre gennem Chrome DevTools (Playwright kan selv kun lave et enkelt tryk).
+ * Punkter er i CSS-pixel på siden.
+ */
+export async function fingre(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, punkter) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: punkter.map(([x, y], id) => ({ x, y, id })) });
+  return {
+    /** Bevæg fingrene fra `fra` til `til` i `skridt` små ryk, som en rigtig finger (ca. 60 billeder i sekundet). */
+    async bevaeg(fra, til, skridt = 12) {
+      await send('touchStart', fra);
+      for (let i = 1; i <= skridt; i++) {
+        const t = i / skridt;
+        await send('touchMove', fra.map(([x, y], k) => [x + (til[k][0] - x) * t, y + (til[k][1] - y) * t]));
+        await page.waitForTimeout(16);
+      }
+      await page.waitForTimeout(150); // hold stille, så kortet ikke glider videre
+      await send('touchEnd', []);
+    },
+    async tryk(x, y) {
+      await send('touchStart', [[x, y]]);
+      await page.waitForTimeout(40);
+      await send('touchEnd', []);
+    },
+  };
+}
+
+export async function status(page) {
+  return page.evaluate(() => window.tog.status());
+}
+
+/** Spillets tilstand (se window.tog i main.ts). */
+export const spilNu = (page) => page.evaluate(() => window.tog.spil());
+
+/** Et tern og en knap som punkter på siden, og et tryk med en finger på dem. */
+export const ternPunkt = (page, kol, raek) => page.evaluate(([k, r]) => window.tog.tern(k, r), [kol, raek]);
+export async function trykPaaKnap(page, f, navn) {
+  // CI-maskinen kan være meget langsom, så vent på knappen i stedet for at kræve den med det samme
+  const knap = page.locator(`[data-knap="${navn}"]`);
+  await knap.waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
+  const b = await knap.boundingBox();
+  if (!b) throw new Error(`knappen ${navn} kan ikke ses`);
+  await f.tryk(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(200);
+}
+export async function trykPaaTern(page, f, kol, raek) {
+  const p = await ternPunkt(page, kol, raek);
+  await f.tryk(p.x, p.y);
+  await page.waitForTimeout(200);
+}

@@ -1,0 +1,110 @@
+/* Kopieret fra age-of-stjaer @ 5732eca (siden og knapperne), skåret ned til Tog. */
+/* Hele siden er spillet: ingen scroll, ingen markering, ingen Safari-bevægelser (zoom, træk for at genindlæse). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #2f7a22;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+/* Phaser tegner lærredet i retina-opløsning og skalerer det ned til skærmen (se main.ts). */
+#game canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ---------- Menuen oven på kortet: kun billeder og store knapper (mindst 64 punkter). ---------- */
+:root {
+  --blaa: #1d3557;
+  --skygge: 0 4px 0 rgba(29, 53, 87, 0.28), 0 6px 14px rgba(0, 0, 0, 0.16);
+  --gul: #ffd23f;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.hud button {
+  pointer-events: auto;
+}
+
+.knap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  width: 88px;
+  height: 88px;
+  border-radius: 999px;
+  border: 5px solid #fff;
+  background: #fff;
+  box-shadow: var(--skygge);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.08s;
+}
+.knap:active {
+  transform: translateY(3px) scale(0.96);
+}
+.knap img {
+  width: 60px;
+  height: 60px;
+  pointer-events: none;
+}
+.knap.on {
+  background: var(--gul);
+  border-color: var(--blaa);
+}
+
+/* Værktøjerne nederst til venstre: spor, viskelæder og tog. */
+.vaerktoej {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  gap: 16px;
+}
+
+/* Telefon på langs: lidt mindre knapper, men stadig over 64 punkter. */
+@media (max-height: 500px) {
+  .knap {
+    width: 72px;
+    height: 72px;
+  }
+  .knap img {
+    width: 48px;
+    height: 48px;
+  }
+  .vaerktoej {
+    gap: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}

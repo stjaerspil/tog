@@ -1,0 +1,95 @@
+# Kopieret fra age-of-stjaer @ 5732eca
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Installér
+        run: |
+          npm ci --prefix client
+          dotnet restore --locked-mode
+
+      - name: Licenstjek (kun gratis og open source)
+        run: |
+          node tools/licenstjek.mjs --self-test
+          node tools/licenstjek.mjs
+
+      - name: Klient (typetjek, unit tests, byg)
+        working-directory: client
+        run: |
+          npm test
+          npm run build
+
+      - name: Vært (integrationstests)
+        run: dotnet test --no-restore
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Byg og start containeren, som Coolify gør
+        run: |
+          docker build -t tog:ci .
+          docker run -d --name tog -p 8080:8080 tog:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/healthz
+          # sundhedstjekket inde i containeren (som Docker og Coolify kører det)
+          docker exec tog wget -q -O /dev/null http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/ | grep -q "<title>Tog"
+          curl -fsS http://127.0.0.1:8080/shared/stjaer-ui.js >/dev/null
+
+      - name: Browsertest med touch i iPad- og telefonstørrelse
+        working-directory: client
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+        env:
+          BASE_URL: http://127.0.0.1:8080
+          SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
+
+      - name: Gem skærmbilleder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+
+      - name: Containerens log
+        if: always()
+        run: docker logs tog || true

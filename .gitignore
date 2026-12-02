@@ -55,3 +55,11 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Klienten
+node_modules/
+client/dist/
+screenshots/
+src/Tog.Web/wwwroot/*
+!src/Tog.Web/wwwroot/.gitkeep
+__pycache__/
