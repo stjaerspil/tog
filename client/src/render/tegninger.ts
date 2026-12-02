@@ -17,6 +17,7 @@
 import type { Terraen } from '../core/kort';
 import type { Billede } from './billedark';
 import { TILE_H, TILE_W } from './iso';
+import { SPOR_STYKKER, tegnSpor } from './sporTegning';
 
 export const SKALA = 4;
 
@@ -237,6 +238,8 @@ function opskrifter(): Opskrift[] {
     { navn: 'markoer', boks: TERN, tegn: markoer },
   );
   ['#ffffff', '#ff8fb8', '#ffe14d', '#b48cff'].forEach((f, i) => ud.push({ navn: `blomst-${i}`, boks: [-7, -7, 7, 7], tegn: blomst(f) }));
+  // Togets spor (Tog): ti stykker, der lægges fladt på jorden.
+  for (const m of SPOR_STYKKER) ud.push({ navn: `spor-${m}`, boks: [-HW - 3, -HH - 12, HW + 3, HH + 3], tegn: tegnSpor(m) });
   return ud;
 }
 

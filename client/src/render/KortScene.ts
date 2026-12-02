@@ -138,7 +138,7 @@ export class KortScene extends Phaser.Scene {
       kortStoerrelse: this.kort.stoerrelse,
       minZoom: MIN_ZOOM * this.dpr,
       maxZoom: MAX_ZOOM * this.dpr,
-      zoom: START_ZOOM * this.dpr,
+      zoom: ((this.registry.get('startZoom') as number | undefined) ?? START_ZOOM) * this.dpr,
     });
     this.gester = new Gester(this.kamera, SLAEK * this.dpr);
     this.kamera.visning(this.scale.width, this.scale.height);
