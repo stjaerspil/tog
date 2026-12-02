@@ -104,3 +104,25 @@ export async function trykPaaTern(page, f, kol, raek) {
   await f.tryk(p.x, p.y);
   await page.waitForTimeout(200);
 }
+
+/**
+ * Træk én finger gennem punkterne (CSS-pixel på siden) i ryk, og slip. Spillet finder selv alle tern mellem to
+ * ryk (ternPaaVejen), så ryk på 40 punkter er nok, og testen bliver hurtigere på en maskine uden grafikkort.
+ */
+export async function stroeg(page, punkter, pxPrRyk = 40) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1], id: 1 }] : [] });
+  await send('touchStart', punkter[0]);
+  for (let i = 1; i < punkter.length; i++) {
+    const [ax, ay] = punkter[i - 1];
+    const [bx, by] = punkter[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / pxPrRyk));
+    for (let j = 1; j <= n; j++) {
+      await send('touchMove', [ax + ((bx - ax) * j) / n, ay + ((by - ay) * j) / n]);
+      await page.waitForTimeout(8);
+    }
+  }
+  await page.waitForTimeout(60);
+  await send('touchEnd', null);
+  await page.waitForTimeout(100);
+}

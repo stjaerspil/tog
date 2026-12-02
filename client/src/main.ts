@@ -10,6 +10,10 @@ import { alleVektorer, hentBilleder } from './render/billedark';
 import { SKALA } from './render/tegninger';
 import { tileToScreen } from './render/iso';
 import { lavTogkort } from './core/kort';
+import { browserStore } from './core/profil';
+import { punkt } from './core/tog';
+import { Spil } from './ui/spil';
+import { lydspiller } from './ui/lydspiller';
 
 // Safari må ikke zoome hele siden (knib eller dobbelttryk) eller vise sin egen menu. Kortet zoomer selv.
 for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu']) {
@@ -21,8 +25,11 @@ document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: fal
 /** Hvem spiller? Sporet gemmes pr. profil. Uden svar fra portalen spilles der som gæst. */
 const migKlar = startTopBar(document.getElementById('top')!).then((mig) => {
   document.body.dataset.player = mig.player?.id ?? '';
+  // Svarede portalen først efter ventetiden, startes spillet igen med profilens eget spor.
+  if (spil && spil.spiller !== (mig.player?.id ?? null)) startSpil();
 });
-void migKlar;
+/** Vent højst et par sekunder på portalen, så sporet hentes fra den rigtige profil. */
+const venterPaaMig = () => Promise.race([migKlar, new Promise<void>((ok) => window.setTimeout(ok, 4000))]);
 
 /** ?kort=proeve viser kun kortet med markøren (kameraets browsertests). */
 const params = new URLSearchParams(location.search);
@@ -61,6 +68,8 @@ const game = new Phaser.Game({
       g.registry.set('landskab', ['skoven']);
       g.registry.set('kort', lavTogkort());
       g.registry.set('visMarkoer', kunKort);
+      // Tog starter tættere på end Age Of Stjær: et tern er 96 x 48 punkter, så en lille finger kan ramme det.
+      if (!kunKort) g.registry.set('startZoom', 1.5);
     },
   },
   scene: [KortScene],
@@ -89,9 +98,22 @@ game.events.on(Phaser.Core.Events.POST_RENDER, () => {
 
 const scene = () => game.scene.getScene('kort') as KortScene;
 
+const lager = browserStore();
+let spil: Spil | null = null;
+
 game.events.once('tog-ready', () => {
   document.body.dataset.ready = '1';
+  if (kunKort) return;
+  void venterPaaMig().then(startSpil);
 });
+
+function startSpil(): void {
+  const vaerktoej = spil?.vaerktoej;
+  spil?.luk();
+  spil = new Spil(scene(), document.querySelector<HTMLElement>('.stage')!, lager, document.body.dataset.player || null);
+  if (vaerktoej !== undefined) spil.vaelg(vaerktoej, false);
+  document.body.dataset.spil = '1';
+}
 
 /** Et punkt i verden (designets pixel) som et punkt på siden (CSS-pixel). */
 function skaerm(wx: number, wy: number): { x: number; y: number } {
@@ -108,6 +130,18 @@ declare global {
       zoom: (z: number) => void;
       tern: (kol: number, raek: number) => { x: number; y: number };
       kig: (kol: number, raek: number) => void;
+      /** Sporet som [kol, raek, sider] og toget, eller null før spillet er i gang. */
+      spil: () => {
+        vaerktoej: string | null;
+        spor: [number, number, number][];
+        tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number }[] } | null;
+      } | null;
+      /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
+      sted: (x: number, y: number) => { x: number; y: number };
+      saetTog: (kol: number, raek: number) => boolean;
+      /** Lad tiden gå (sekunder) med det samme. */
+      spol: (sekunder: number) => void;
+      lyde: () => string[];
     };
   }
 }
@@ -123,4 +157,23 @@ window.tog = {
     const p = tileToScreen(k, r);
     scene().kamera.centrer(p.x, p.y);
   },
+  spil: () => {
+    if (!spil) return null;
+    const s = spil.spor;
+    const t = spil.tog;
+    return {
+      vaerktoej: spil.vaerktoej,
+      spor: s.gem().tern,
+      tog: t ? { koerer: t.koerer, holder: t.holder > 0, lokoForrest: t.lokoForrest, vogne: t.vogne(s).map((v) => punkt(s, v)) } : null,
+    };
+  },
+  sted: (x, y) => {
+    const p = tileToScreen(x, y);
+    return skaerm(p.x, p.y);
+  },
+  saetTog: (k, r) => spil?.saetTog(k, r) ?? false,
+  spol: (sek) => {
+    for (let t = 0; t < sek; t += 0.05) spil?.tik(0.05);
+  },
+  lyde: () => [...lydspiller.log],
 };
