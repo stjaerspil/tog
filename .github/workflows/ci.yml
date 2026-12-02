@@ -72,12 +72,52 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q "<title>Tog"
           curl -fsS http://127.0.0.1:8080/shared/stjaer-ui.js >/dev/null
 
+      - name: Containerens log
+        if: always()
+        run: docker logs tog || true
+
+  # Browsertesten kører på vores egen runner (stjaerspil/ci-runner på Netcup), som har Chromium og .NET 10 i imaget.
+  # PR'er fra forks må aldrig køre kode på serveren, så de (og kun de) kører på GitHubs egne maskiner.
+  e2e:
+    needs: test
+    runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "stjaer-e2e"]') || 'ubuntu-latest' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        if: runner.environment == 'github-hosted'
+        with:
+          global-json-file: global.json
+
+      - name: Byg klient og vært
+        run: |
+          npm ci --prefix client
+          npm run build --prefix client
+          dotnet publish src/Tog.Web -c Release -o out
+          cp -r client/dist/. out/wwwroot/
+
+      - name: Start værten uden Docker
+        run: |
+          ASPNETCORE_HTTP_PORTS=8080 nohup dotnet out/Tog.Web.dll > vaert.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/healthz
+
+      - name: Chromium (kun på GitHubs maskiner, vores runner har den i imaget)
+        if: runner.environment == 'github-hosted'
+        working-directory: client
+        run: npx playwright install --with-deps chromium
+
       - name: Browsertest med touch i iPad- og telefonstørrelse
         working-directory: client
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run e2e
+        # Egen runner har 6 kerner: tre testfiler ad gangen. GitHubs maskiner: én ad gangen som før.
+        run: node --test --test-concurrency=${{ runner.environment == 'self-hosted' && 3 || 1 }} e2e/*.test.mjs
         env:
           BASE_URL: http://127.0.0.1:8080
           SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
@@ -90,6 +130,6 @@ jobs:
           path: screenshots
           if-no-files-found: ignore
 
-      - name: Containerens log
+      - name: Værtens log
         if: always()
-        run: docker logs tog || true
+        run: cat vaert.log || true
