@@ -1,16 +1,21 @@
 /**
  * Sporet og toget på kortet.
  *
- * Sporets stykker ligger på billedarket (sporTegning.ts) og lægges som jorden. Toget er tre kasser (lokomotiv og to
- * vogne), som tegnes med Phasers Graphics som rigtige kasser set skråt oppefra, så de drejer pænt i alle retninger
- * gennem svingene.
+ * Sporets stykker ligger på billedarket (sporTegning.ts) og lægges som jorden: almindelige stykker, krydsninger,
+ * sporskifter og broer over vand. Inde i et bjerg ses sporet ikke, kun tunnelåbningerne, hvor det går ind og ud.
+ * Ved hvert sporskifte står et stort håndtag, og en hvid pil på sporet viser, hvor toget kører hen.
+ *
+ * Toget er tre kasser (lokomotiv og to vogne), som tegnes med Phasers Graphics som rigtige kasser set skråt oppefra,
+ * så de drejer pænt i alle retninger gennem svingene. En vogn i en tunnel ses ikke.
  */
 import Phaser from 'phaser';
-import type { Spor } from '../core/spor';
+import type { Kort } from '../core/kort';
+import { DK, DR, modsat, type Side, type Spor } from '../core/spor';
+import { sporslags } from '../core/sporTerraen';
 import { punkt, type Tog } from '../core/tog';
 import { tileToScreen } from './iso';
 import { RAMMER, SKALA } from './tegninger';
-import { vognDybde } from './dybde';
+import { pyntDybde, vognDybde } from './dybde';
 
 const INK = 0x2b2420;
 /** Dybden for sporet: over jorden og den flade pynt, under alt, der står op. */
@@ -37,30 +42,134 @@ function polygon(g: Phaser.GameObjects.Graphics, pkt: P[], fyld: number, streg?:
   }
 }
 
-/** Sporet: et stykke fra billedarket (sporTegning.ts) på hvert tern med spor, som jorden. */
+/** Hvor håndtaget står: så langt fra skiftets midte (i tern) mod den side, der ikke har spor. */
+export const HAANDTAG_UD = 0.42;
+
+/** Midten af sporskiftets håndtag i ternenes tal. */
+export function haandtag(spor: Spor, k: number, r: number): { x: number; y: number } | null {
+  const sk = spor.skifte(k, r);
+  if (!sk) return null;
+  const tom = modsat(sk.gren);
+  return { x: k + DK[tom] * HAANDTAG_UD, y: r + DR[tom] * HAANDTAG_UD };
+}
+
+/** Sporet: et stykke fra billedarket (sporTegning.ts) på hvert tern med spor, som jorden, og håndtag og tunneler. */
 export class SporLag {
   private readonly lag: Phaser.GameObjects.Blitter;
+  /** Pilene på sporskifterne (fladt på sporet, under toget). */
+  private readonly pile: Phaser.GameObjects.Graphics;
+  /** Håndtag og tunnelåbninger, der står op og har hver sin dybde. */
+  private ting: Phaser.GameObjects.GameObject[] = [];
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly kort: Kort,
+  ) {
     this.lag = scene.add.blitter(0, 0, 'ark').setDepth(SPOR_DYBDE);
+    this.pile = scene.add.graphics().setScale(SKALA).setDepth(SPOR_DYBDE + 0.5);
   }
 
-  /** Læg alle stykkerne igen (kun når sporet er ændret). */
+  private slags(k: number, r: number) {
+    return this.kort.indenfor(k, r) ? sporslags(this.kort.hent(k, r)) : null;
+  }
+
+  /** Læg alle stykkerne igen (kun når sporet eller et sporskifte er ændret). */
   tegn(spor: Spor): void {
     this.lag.clear();
+    this.pile.clear();
+    for (const t of this.ting) t.destroy();
+    this.ting = [];
     for (let r = 0; r < spor.n; r++) {
       for (let k = 0; k < spor.n; k++) {
         const m = spor.maske(k, r);
-        const f = m ? RAMMER.get(`spor-${m}`) : undefined;
+        if (!m) continue;
+        const slags = this.slags(k, r);
+        if (slags === 'tunnel') {
+          // Inde i bjerget: kun en åbning, hvor sporet går ud af bjerget.
+          for (const s of spor.sider(k, r)) if (this.slags(k + DK[s], r + DR[s]) !== 'tunnel') this.billede(`tunnel-${s}`, k, r, pyntDybde(k, r) + 0.1);
+          continue;
+        }
+        const sk = spor.skifte(k, r);
+        const navn = sk ? `skifte-${m}-${sk.stamme}` : slags === 'bro' ? `bro-${m}` : `spor-${m}`;
+        const f = RAMMER.get(navn);
         if (!f) continue;
         const p = tileToScreen(k, r);
         this.lag.create(Math.round(p.x * SKALA - f.ax), Math.round(p.y * SKALA - f.ay), f.navn);
+        if (sk) this.skifte(spor, k, r);
       }
     }
   }
 
+  private billede(navn: string, k: number, r: number, dybde: number): void {
+    const f = RAMMER.get(navn);
+    if (!f) return;
+    const p = tileToScreen(k, r);
+    const b = this.scene.add.image(p.x * SKALA, p.y * SKALA, 'ark', navn).setOrigin(f.ax / f.w, f.ay / f.h).setDepth(dybde);
+    this.ting.push(b);
+  }
+
+  /** Pilen, der viser vejen fra stammen, og håndtaget ved siden af sporet, der læner sig til samme side. */
+  private skifte(spor: Spor, k: number, r: number): void {
+    const sk = spor.skifte(k, r)!;
+    const ud: Side = sk.modGrenen ? sk.gren : modsat(sk.stamme);
+    const pkt = (t: number) => {
+      const q = punkt(spor, { k, r, ind: sk.stamme, ud, t });
+      return { ...q, s: tileToScreen(q.x, q.y) };
+    };
+    // Pilen: en tyk hvid streg med sort kant og et spidst hoved.
+    const krop = Array.from({ length: 9 }, (_, i) => pkt(0.08 + (0.6 * i) / 8).s);
+    const g = this.pile;
+    for (const [bredde, farve] of [[11, INK], [6.5, 0xffffff]] as const) {
+      g.lineStyle(bredde, farve, 1);
+      g.beginPath();
+      g.moveTo(krop[0].x, krop[0].y);
+      for (const p of krop.slice(1)) g.lineTo(p.x, p.y);
+      g.strokePath();
+    }
+    const rod = pkt(0.62);
+    const spids = pkt(0.95);
+    const B = 0.21;
+    const hoved = [iso(rod.x - rod.ry * B, rod.y + rod.rx * B), spids.s, iso(rod.x + rod.ry * B, rod.y - rod.rx * B)];
+    polygon(g, hoved, 0xffffff, INK, 2.2);
+
+    // Håndtaget: en lille kasse på jorden, en stang og en stor rød kugle. Stangen læner sig mod den vej, pilen viser.
+    const h = haandtag(spor, k, r)!;
+    const hg = this.scene.add.graphics().setScale(SKALA).setDepth(vognDybde(h.x, h.y));
+    this.ting.push(hg);
+    const fod = iso(h.x, h.y);
+    const kasse = (x: number, y: number, z0: number, z1: number, a: number, farve: number) => {
+      const hj = [[-a, -a], [a, -a], [a, a], [-a, a]].map(([dx, dy]) => [x + dx, y + dy]);
+      const bund = hj.map(([x2, y2]) => iso(x2, y2, z0));
+      const top = hj.map(([x2, y2]) => iso(x2, y2, z1));
+      polygon(hg, [bund[3], bund[2], top[2], top[3]], moerk(farve, 25), INK, 1.6);
+      polygon(hg, [bund[2], bund[1], top[1], top[2]], moerk(farve, 12), INK, 1.6);
+      polygon(hg, top, farve, INK, 1.6);
+    };
+    hg.fillStyle(0x000000, 0.18);
+    hg.fillEllipse(fod.x, fod.y + 1, 30, 14);
+    kasse(h.x, h.y, 0, 6, 0.13, 0x8a5a33);
+    // Stangen læner sig mod den side af skiftet, toget kører ud ad (set på skærmen).
+    const maal = pkt(1).s;
+    const midt = tileToScreen(k, r);
+    const lean = Math.sign(maal.x - midt.x) || 1;
+    const top = { x: fod.x + lean * 9, y: fod.y - 30 };
+    hg.lineStyle(6.5, INK, 1);
+    hg.lineBetween(fod.x, fod.y - 5, top.x, top.y);
+    hg.lineStyle(3.5, 0xd9d2c4, 1);
+    hg.lineBetween(fod.x, fod.y - 5, top.x, top.y);
+    hg.fillStyle(sk.modGrenen ? 0xffd23f : 0xe8483d, 1);
+    hg.fillCircle(top.x, top.y, 8);
+    hg.lineStyle(2, INK, 1);
+    hg.strokeCircle(top.x, top.y, 8);
+    hg.fillStyle(0xffffff, 0.7);
+    hg.fillCircle(top.x - 2.5, top.y - 2.5, 2.5);
+  }
+
   fjern(): void {
     this.lag.destroy();
+    this.pile.destroy();
+    for (const t of this.ting) t.destroy();
+    this.ting = [];
   }
 }
 
@@ -97,8 +206,8 @@ export class TogLag {
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  /** Tegn toget (hvert billede). Uden tog skjules det. */
-  tegn(spor: Spor, tog: Tog | null): void {
+  /** Tegn toget (hvert billede). Uden tog skjules det. En vogn, hvis midte er i et tern, hvor `skjult` siger ja (en tunnel), ses ikke. */
+  tegn(spor: Spor, tog: Tog | null, skjult: (k: number, r: number) => boolean = () => false): void {
     const vogne = tog ? tog.vogne(spor) : [];
     while (this.g.length < vogne.length) this.g.push(this.scene.add.graphics().setScale(SKALA));
     this.g.forEach((g, i) => {
@@ -114,6 +223,7 @@ export class TogLag {
       // Vognene har samme farve set fra lokomotivet: den gule nærmest, så den grønne.
       const tegning = VOGNE[Math.abs(i - tog.loko)] ?? VOGNE[1];
       const g = this.g[i];
+      if (skjult(Math.round(p.x), Math.round(p.y))) return void g.setVisible(false);
       g.setDepth(vognDybde(p.x, p.y));
       this.vogn(g, p.x, p.y, p.rx * vend, p.ry * vend, tegning);
     });

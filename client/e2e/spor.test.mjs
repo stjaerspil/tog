@@ -58,15 +58,15 @@ describe('tegn spor med fingeren', () => {
     }
   });
 
-  it('sporet stopper ved vand og skov', async () => {
+  it('sporet stopper ved skoven', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
-      // Søen ligger omkring (36, 14). Træk fra græsset ind over søen.
-      await page.evaluate(() => window.tog.kig(33, 14));
-      await stroeg(page, await ternPaaSiden(page, [[28, 14], [38, 14]]));
+      // Skoven til højre på engen begynder ved (40, 24). Træk fra græsset ind i skoven.
+      await page.evaluate(() => window.tog.kig(37, 24));
+      await stroeg(page, await ternPaaSiden(page, [[33, 24], [44, 24]]));
       const s = await tilstand(page);
       const xs = s.spor.map((t) => t[0]);
-      assert.ok(Math.max(...xs) < 34, `sporet stoppede ved søen: ${Math.max(...xs)}`);
+      assert.ok(Math.max(...xs) < 40, `sporet stoppede ved skoven: ${Math.max(...xs)}`);
       assert.ok((await page.evaluate(() => window.tog.lyde())).includes('forkert'), 'der lød et nej');
       assert.deepEqual(errors, []);
     } finally {

@@ -5,6 +5,9 @@
  * det er nået gennem ternet (`t`, 0 til 1). Et lige stykke er en lige linje mellem to sidemidter, et sving er en
  * kvart cirkel om hjørnet mellem dem, og en ende går fra sidemidten ind til stopklodsen midt i ternet.
  * Ternet (k, r) har midten i (k, r), så siderne ligger 0,5 fra midten.
+ *
+ * Toget husker de tern, det har kørt igennem (`bag`), og vognene følger dem. Så kører vognene samme vej som
+ * lokomotivet gennem et sporskifte, også hvis skiftet bliver skiftet, mens toget er på vej over det.
  */
 import { DK, DR, modsat, type Side, type Spor } from './spor';
 
@@ -72,29 +75,22 @@ export function punkt(spor: Spor, p: Plads): Punkt {
   return { x: k + cx + 0.5 * Math.cos(a), y: r + cy + 0.5 * Math.sin(a), rx: -Math.sin(a) * sgn, ry: Math.cos(a) * sgn };
 }
 
-/** Den anden forbindelse i ternet, når toget kommer ind ad `ind`. En ende har ingen: så bruges siden lige overfor. */
-function udAf(spor: Spor, k: number, r: number, ind: Side): Side {
-  return spor.sider(k, r).find((s) => s !== ind) ?? modsat(ind);
-}
-
 /** Samme sted, men vendt om. */
 export function vend(p: Plads): Plads {
   return { k: p.k, r: p.r, ind: p.ud, ud: p.ind, t: 1 - p.t };
 }
 
-/** Ligger pladsen stadig på sporet (forbindelserne er der endnu)? */
+/** Ligger pladsen stadig på sporet (vejen gennem ternet findes endnu)? */
 export function paaSporet(spor: Spor, p: Plads): boolean {
-  const s = spor.sider(p.k, p.r);
-  if (s.length === 2) return s.includes(p.ind) && s.includes(p.ud);
-  if (s.length === 1) return p.ud === modsat(p.ind) && (s[0] === p.ind || s[0] === p.ud);
-  return false;
+  return spor.rute(p.k, p.r, p.ind, p.ud);
 }
 
 /**
  * Kør et stykke frem ad sporet. Giver den nye plads, og hvor meget af stykket der var tilbage, da sporet sluttede
- * (0, når hele stykket blev kørt).
+ * (0, når hele stykket blev kørt). I et sporskifte kører toget den vej, skiftet står. `forlad` får hvert tern,
+ * toget kører ud af.
  */
-export function koer(spor: Spor, fra: Plads, afstand: number): { p: Plads; rest: number } {
+export function koer(spor: Spor, fra: Plads, afstand: number, forlad?: (p: Plads) => void): { p: Plads; rest: number } {
   let p = { ...fra };
   let d = Math.max(0, afstand);
   for (let n = 0; n < 100000; n++) {
@@ -113,37 +109,30 @@ export function koer(spor: Spor, fra: Plads, afstand: number): { p: Plads; rest:
       p.t = 1;
       return { p, rest: d };
     }
-    p = { k: nk, r: nr, ind: nind, ud: udAf(spor, nk, nr, nind), t: 0 };
+    forlad?.({ ...p, t: 1 });
+    p = { k: nk, r: nr, ind: nind, ud: spor.udgang(nk, nr, nind), t: 0 };
   }
   return { p, rest: 0 };
 }
 
 /**
- * Ternene under toget fra næsen og bagud, hver vendt bagud (`ind` er siden mod næsen, `ud` siden mod enden af toget).
+ * Hvor langt pladsen er fra den side, toget kom ind ad. En ende regnes, som om den var et helt lige stykke, så
+ * toget står samme sted, når en ende bliver forlænget til et lige stykke.
  */
-function ternUnder(spor: Spor, front: Plads): Plads[] {
-  const ud: Plads[] = [];
-  let p = vend(front);
-  let d = TOGLAENGDE;
-  for (let n = 0; n < 1000; n++) {
-    ud.push(p);
-    const tilbage = (1 - p.t) * laengde(spor, p);
-    if (d <= tilbage + 1e-9) break;
-    d -= tilbage;
-    const nk = p.k + DK[p.ud];
-    const nr = p.r + DR[p.ud];
-    const nind = modsat(p.ud);
-    if (!spor.har(p.k, p.r, p.ud) || !spor.har(nk, nr, nind)) break;
-    p = { k: nk, r: nr, ind: nind, ud: udAf(spor, nk, nr, nind), t: 0 };
-  }
-  return ud;
+function fraInd(spor: Spor, p: Plads): number {
+  if (!ende(spor, p)) return p.t * laengde(spor, p);
+  return spor.har(p.k, p.r, p.ind) ? p.t * 0.5 : 0.5 + p.t * 0.5;
 }
 
-/** Ligger forbindelserne mellem ternene under toget der stadig i sporet? */
-function ligger(spor: Spor, under: Plads[]): boolean {
-  if (under.length === 1) return spor.harSpor(under[0].k, under[0].r);
-  return under.every((p, i) => (i === 0 || spor.har(p.k, p.r, p.ind)) && (i === under.length - 1 || spor.har(p.k, p.r, p.ud)));
+/** Pladsens t, så den ligger `d` fra den side, toget kom ind ad (det omvendte af fraInd). */
+function medFraInd(spor: Spor, p: Plads, d: number): Plads {
+  const klem = (x: number) => Math.min(1, Math.max(0, x));
+  if (!ende(spor, p)) return { ...p, t: klem(d / laengde(spor, p)) };
+  return { ...p, t: spor.har(p.k, p.r, p.ind) ? klem(d / 0.5) : klem((d - 0.5) / 0.5) };
 }
+
+/** Hele længden af pladsens tern regnet som i fraInd. */
+const helLaengde = (spor: Spor, p: Plads) => (ende(spor, p) ? 1 : laengde(spor, p));
 
 /** Togets mål i tern. */
 export const VOGNE = 3;
@@ -161,6 +150,11 @@ export const HOLD = 0.8;
 export class Tog {
   /** Togets forreste punkt (i den retning, det kører). */
   front: Plads;
+  /**
+   * Ternene bag front-ternet, som toget har kørt igennem, ældste først (hver vendt, som toget kørte). Vognene følger
+   * dem, så de bliver på den vej, toget kom, også når et sporskifte bag det skifter. Kun de tern, toget står på.
+   */
+  bag: Plads[] = [];
   /** Kører toget? Et tryk stopper og starter det. */
   koerer = true;
   /** Sekunder, toget endnu holder ved en ende. */
@@ -168,8 +162,9 @@ export class Tog {
   /** Er lokomotivet forrest? Efter en ende skubber det vognene tilbage. */
   lokoForrest = true;
 
-  constructor(front: Plads) {
+  constructor(front: Plads, bag: Plads[] = []) {
     this.front = { ...front };
+    this.bag = bag.map((p) => ({ ...p }));
   }
 
   /** Sæt toget på sporet med midten på ternet (k, r). Null, hvis der intet spor er. */
@@ -177,16 +172,57 @@ export class Tog {
     const sider = spor.sider(k, r);
     if (sider.length === 0) return null;
     const ind = sider[0];
-    const midt: Plads = { k, r, ind, ud: udAf(spor, k, r, ind), t: 0.5 };
-    // Er sporet kort, kommer toget så langt frem, det kan, og vognene står tæt bag det.
-    return new Tog(koer(spor, midt, TOGLAENGDE / 2).p);
+    const midt: Plads = { k, r, ind, ud: spor.udgang(k, r, ind), t: 0.5 };
+    // Bagud et halvt tog, og husk ternene. Er sporet kort, står vognene tæt bag lokomotivet.
+    const bagud: Plads[] = [];
+    const bagerst = koer(spor, vend(midt), TOGLAENGDE / 2, (p) => bagud.push(p)).p;
+    const bag = [vend(bagerst), ...bagud.slice(1).reverse().map(vend)];
+    const tog = new Tog(midt, bagud.length > 0 ? bag : []);
+    if (bagud.length === 0) tog.front = vend(bagerst);
+    // Og så et halvt tog frem.
+    tog.koerFrem(spor, bagud.length > 0 ? TOGLAENGDE / 2 : TOGLAENGDE);
+    tog.holder = 0;
+    return tog;
   }
 
-  /** Midten af hver vogn, forrest først. Vognene følger efter på samme spor (og står tæt ved en ende). */
+  /** Kør frem og husk de tern, toget kører ud af. Giver, hvad der var tilbage, da sporet sluttede. */
+  private koerFrem(spor: Spor, afstand: number): number {
+    const { p, rest } = koer(spor, this.front, afstand, (x) => this.bag.push(x));
+    this.front = p;
+    this.trim(spor);
+    return rest;
+  }
+
+  /** Glem de tern bag toget, som det ikke længere står på. */
+  private trim(spor: Spor): void {
+    let d = this.front.t * laengde(spor, this.front);
+    let i = this.bag.length - 1;
+    while (i >= 0 && d < TOGLAENGDE) {
+      d += laengde(spor, this.bag[i]);
+      i--;
+    }
+    if (i >= 0) this.bag.splice(0, i + 1);
+  }
+
+  /** Stedet `d` bag næsen (vendt fremad), og hvilket tern i [...bag, front] det ligger i. */
+  private bagud(spor: Spor, d: number): { p: Plads; i: number } {
+    let i = this.bag.length;
+    let p = this.front;
+    let rest = d;
+    for (;;) {
+      const l = laengde(spor, p);
+      if (rest <= p.t * l + 1e-12) return { p: { ...p, t: Math.max(0, p.t - rest / l) }, i };
+      rest -= p.t * l;
+      if (i === 0) return { p: { ...p, t: 0 }, i };
+      i--;
+      p = { ...this.bag[i], t: 1 };
+    }
+  }
+
+  /** Midten af hver vogn, forrest først. Vognene følger efter på samme vej (og står tæt ved en ende). */
   vogne(spor: Spor): Plads[] {
-    const bag = vend(this.front);
     const ud: Plads[] = [];
-    for (let i = 0; i < VOGNE; i++) ud.push(vend(koer(spor, bag, NAESE + i * AFSTAND).p));
+    for (let i = 0; i < VOGNE; i++) ud.push(this.bagud(spor, NAESE + i * AFSTAND).p);
     return ud;
   }
 
@@ -197,25 +233,49 @@ export class Tog {
 
   /** Står hele toget på sporet? */
   paaSporet(spor: Spor): boolean {
-    return paaSporet(spor, this.front) && ligger(spor, ternUnder(spor, this.front));
+    const alle = [...this.bag, this.front];
+    return alle.every((p, i) => {
+      if (!spor.rute(p.k, p.r, p.ind, p.ud)) return false;
+      const n = alle[i + 1];
+      return !n || (spor.har(p.k, p.r, p.ud) && spor.har(n.k, n.r, n.ind));
+    });
   }
 
   /**
    * Sporet er ændret fra `foer` til `nyt`. Ligger sporet under hele toget der stadig, flyttes toget over på det nye
-   * spor på samme sted (stykket under lokomotivets næse kan være blevet til et sving eller en ende), og giver true.
-   * Er noget af sporet under toget væk, giver det false, og toget skal løftes af.
+   * spor på samme sted (stykket under lokomotivets næse og under den bageste ende kan være blevet til et sving, en
+   * ende eller et sporskifte), og giver true. Er noget af sporet under toget væk, giver det false, og toget skal
+   * løftes af.
    */
   tilpas(nyt: Spor, foer: Spor): boolean {
-    if (!ligger(nyt, ternUnder(foer, this.front))) return false;
+    const alle = [...this.bag, this.front];
+    const L = alle.length;
+    for (let i = 0; i < L; i++) {
+      const p = alle[i];
+      if (!nyt.harSpor(p.k, p.r)) return false;
+      const n = alle[i + 1];
+      if (n && !(nyt.har(p.k, p.r, p.ud) && nyt.har(n.k, n.r, n.ind))) return false;
+      // Toget kører hele vejen gennem ternene i midten: vejen skal være der endnu.
+      if (i > 0 && i < L - 1 && !nyt.rute(p.k, p.r, p.ind, p.ud)) return false;
+    }
+    // Det bageste tern: siden mod næsen er der. Er vejen ændret, findes den vej, et tog derfra ville køre baglæns.
+    if (L > 1) {
+      const b = alle[0];
+      if (!nyt.rute(b.k, b.r, b.ind, b.ud)) {
+        const tilUd = helLaengde(foer, b) - fraInd(foer, b);
+        const ny: Plads = { ...b, ind: nyt.udgang(b.k, b.r, b.ud), t: 0 };
+        this.bag[0] = medFraInd(nyt, ny, helLaengde(nyt, ny) - tilUd);
+      }
+    }
+    // Front-ternet: samme side ind (hvis den er der), og samme afstand ind i ternet, så toget ikke hopper.
     const f = this.front;
-    const ind = nyt.har(f.k, f.r, f.ind) ? f.ind : (nyt.sider(f.k, f.r)[0] ?? f.ind);
-    const ny: Plads = { k: f.k, r: f.r, ind, ud: udAf(nyt, f.k, f.r, ind), t: 0 };
-    // Samme afstand ind i ternet som før, så toget ikke hopper.
-    ny.t = Math.min(1, (f.t * laengde(foer, f)) / laengde(nyt, ny));
+    const ind = L > 1 || nyt.har(f.k, f.r, f.ind) ? f.ind : nyt.sider(f.k, f.r)[0];
+    const ud = nyt.rute(f.k, f.r, ind, f.ud) ? f.ud : nyt.udgang(f.k, f.r, ind);
+    const ny = medFraInd(nyt, { k: f.k, r: f.r, ind, ud, t: 0 }, fraInd(foer, f));
     this.front = ny;
     // Er sporet forlænget foran et tog, der holder ved enden, kører det videre i stedet for at vende.
     if (this.holder > 0 && nyt.har(ny.k, ny.r, ny.ud) && nyt.har(ny.k + DK[ny.ud], ny.r + DR[ny.ud], modsat(ny.ud))) this.holder = 0;
-    return true;
+    return this.paaSporet(nyt);
   }
 
   /** Tryk på toget: det stopper, eller kører videre. */
@@ -229,16 +289,16 @@ export class Tog {
     if (this.holder > 0) {
       this.holder -= dt;
       if (this.holder <= 0) {
-        // Kør tilbage: den bageste kant bliver forrest.
-        this.front = koer(spor, vend(this.front), TOGLAENGDE).p;
+        // Kør tilbage: den bageste kant bliver forrest, og ternene under toget vendes.
+        const alle = [...this.bag, this.front];
+        const { p, i } = this.bagud(spor, TOGLAENGDE);
+        this.bag = alle.slice(i + 1).reverse().map(vend);
+        this.front = vend(p);
         this.lokoForrest = !this.lokoForrest;
         this.holder = 0;
       }
       return;
     }
-    const { p, rest } = koer(spor, this.front, FART * dt);
-    this.front = p;
-    if (rest > 0) this.holder = HOLD;
+    if (this.koerFrem(spor, FART * dt) > 0) this.holder = HOLD;
   }
 }
-

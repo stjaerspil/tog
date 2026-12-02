@@ -19,7 +19,7 @@ function lige(a: Tern, b: Tern): Tern[] {
   return ud;
 }
 
-/** Alle tern har højst to forbindelser, og forbindelserne er gensidige. */
+/** Forbindelserne er gensidige, og skifterne er hele. */
 function helt(s: Spor): void {
   expect(Spor.laes(s.gem(), s.n)).not.toBeNull();
 }
@@ -51,7 +51,12 @@ describe('Spor', () => {
     expect(Spor.laes({ n: 9, tern: [] }, 8)).toBeNull();
     expect(Spor.laes({ n: 8, tern: [[1, 1, 2]] }, 8)).toBeNull(); // naboen forbinder ikke tilbage
     expect(Spor.laes({ n: 8, tern: [[0, 0, 1], [0, 1, 4]] }, 8)).toBeNull(); // ud over kanten
-    expect(Spor.laes({ n: 8, tern: [[1, 1, 7]] }, 8)).toBeNull(); // tre forbindelser
+    expect(Spor.laes({ n: 8, tern: [[1, 1, 7]] }, 8)).toBeNull(); // tre forbindelser uden naboer
+    // et sporskifte (nord, øst, syd) med stammen i grenen (øst) er gået i stykker
+    const skifte = (m: number) => ({ n: 8, tern: [[3, 3, m], [3, 2, 4], [4, 3, 8], [3, 4, 1]] });
+    expect(Spor.laes(skifte(7), 8)).not.toBeNull();
+    expect(Spor.laes(skifte(7 | (OE << 4)), 8)).toBeNull();
+    expect(Spor.laes({ n: 8, tern: [[3, 2, 4 | 64], [3, 3, 1]] }, 8)).toBeNull(); // skiftebits på et almindeligt stykke
     expect(Spor.laes({ n: 8, tern: [[9, 1, 2]] }, 8)).toBeNull();
     expect(Spor.laes({ n: 8, tern: [[1, 1, 2], [2, 1, 8]] }, 8, (k) => k !== 2)).toBeNull(); // på vand
   });
@@ -154,21 +159,127 @@ describe('Et træk med fingeren', () => {
     helt(s);
   });
 
-  it('det nye træk vinder: et spor tværs over et andet skærer det over (ingen sporskifter)', () => {
+  it('et spor lige tværs over et andet bliver en krydsning', () => {
     const a = traek(new Spor(10), lige([5, 1], [5, 8]));
     const s = traek(a, lige([1, 4], [8, 4]));
-    expect(s.sider(5, 4)).toEqual([OE, V]);
-    expect(s.sider(5, 3)).toEqual([N]); // løs ende
-    expect(s.sider(5, 5)).toEqual([S]);
+    expect(s.sider(5, 4)).toEqual([N, OE, S, V]);
+    expect(s.erKrydsning(5, 4)).toBe(true);
+    expect(s.sider(5, 3)).toEqual([N, S]); // det gamle spor er helt
+    expect(s.udgang(5, 4, N)).toBe(S);
+    expect(s.udgang(5, 4, V)).toBe(OE);
     helt(s);
   });
 
-  it('slutter et træk midt på et lige spor, bøjer sporet om (højst to forbindelser)', () => {
+  it('drejer stien på et gammelt lige spor, bliver det et sporskifte, når de to veje deler en side', () => {
+    const a = traek(new Spor(10), lige([5, 1], [5, 8]));
+    // ind fra vest, drej mod nord på (5, 4), og videre: N og V er brugt, S er den gamle. N-V og N-S kan bo i et skifte.
+    const s = traek(a, [[3, 4], [4, 4], [5, 4], [5, 3], [5, 2]]);
+    expect(s.erSkifte(5, 4)).toBe(true);
+    expect(s.skifte(5, 4)?.stamme).toBe(N);
+    // to sving, der ikke deler en side, kan ikke være i samme tern: det nye vinder
+    const b = traek(new Spor(10), [[5, 2], [5, 3], [5, 4], [6, 4], [7, 4]]);
+    expect(b.sider(5, 4)).toEqual([N, OE]);
+    const t = traek(b, [[3, 4], [4, 4], [5, 4], [5, 5], [5, 6]]);
+    expect(t.sider(5, 4)).toEqual([S, V]);
+    helt(t);
+  });
+
+  it('starter man midt på et spor og trækker til siden, bliver det et sporskifte', () => {
+    const a = traek(new Spor(12), lige([5, 1], [5, 9]));
+    const s = traek(a, lige([5, 5], [9, 5]));
+    expect(s.sider(5, 5)).toEqual([N, OE, S]);
+    const sk = s.skifte(5, 5)!;
+    expect(sk.gren).toBe(OE);
+    expect([N, S]).toContain(sk.stamme);
+    expect(sk.modGrenen).toBe(false);
+    // det gamle spor er helt
+    expect(s.sider(5, 4)).toEqual([N, S]);
+    expect(s.sider(5, 6)).toEqual([N, S]);
+    helt(s);
+  });
+
+  it('slutter et træk midt på et spor fra siden, bliver det også et sporskifte', () => {
     const a = traek(new Spor(10), lige([5, 1], [5, 8]));
     const s = traek(a, lige([1, 4], [5, 4]));
-    expect(s.sider(5, 4)).toHaveLength(2);
-    expect(s.sider(5, 4)).toContain(V);
+    expect(s.sider(5, 4)).toEqual([N, S, V]);
+    expect(s.skifte(5, 4)?.gren).toBe(V);
     helt(s);
+  });
+
+  it('grenen åbner sig den vej, sporet fortsætter: stammen ligger modsat', () => {
+    const a = traek(new Spor(12), lige([5, 1], [5, 10]));
+    // ud mod øst fra (5, 6), og så op mod nord: stammen er syd
+    const s = traek(a, [[5, 6], [6, 6], [7, 6], [7, 5], [7, 4]]);
+    expect(s.skifte(5, 6)).toMatchObject({ gren: OE, stamme: S });
+    // og ned mod syd: stammen er nord
+    const t = traek(a, [[5, 6], [6, 6], [7, 6], [7, 7]]);
+    expect(t.skifte(5, 6)?.stamme).toBe(N);
+  });
+
+  it('starter man midt i et sving og trækker lige ud, bliver svinget et sporskifte med stammen i svinget', () => {
+    // et sving i (5, 5) fra nord til øst
+    const a = traek(new Spor(12), [[5, 2], [5, 3], [5, 4], [5, 5], [6, 5], [7, 5]]);
+    expect(a.sider(5, 5)).toEqual([N, OE]);
+    const s = traek(a, lige([5, 5], [5, 8]));
+    expect(s.skifte(5, 5)).toEqual({ gren: OE, stamme: N, modGrenen: false });
+    helt(s);
+  });
+
+  it('et sporskifte skifter vej ved et tryk, og toget kører fra stammen den valgte vej', () => {
+    const a = traek(new Spor(12), lige([5, 1], [5, 9]));
+    const s = traek(a, [[5, 5], [6, 5], [7, 5], [7, 4]]);
+    const sk = s.skifte(5, 5)!;
+    expect(sk.stamme).toBe(S);
+    expect(s.udgang(5, 5, S)).toBe(N); // lige ud
+    expect(s.skift(5, 5)).toBe(true);
+    expect(s.udgang(5, 5, S)).toBe(OE); // mod grenen
+    // fra de to andre sider kører toget altid ud ad stammen
+    expect(s.udgang(5, 5, N)).toBe(S);
+    expect(s.udgang(5, 5, OE)).toBe(S);
+    expect(s.rute(5, 5, S, OE)).toBe(true);
+    expect(s.rute(5, 5, N, S)).toBe(true);
+    expect(s.rute(5, 5, N, OE)).toBe(false);
+    // tilstanden gemmes
+    const igen = Spor.laes(JSON.parse(JSON.stringify(s.gem())), 12)!;
+    expect(igen.skifte(5, 5)?.modGrenen).toBe(true);
+    expect(s.skift(5, 6)).toBe(false); // ikke et skifte
+  });
+
+  it('går stien lige gennem et sporskifte, bliver det ved med at være et skifte', () => {
+    const a = traek(new Spor(12), lige([5, 1], [5, 9]));
+    let s = traek(a, [[5, 5], [6, 5], [7, 5], [7, 4]]);
+    s.skift(5, 5);
+    s = traek(s, lige([5, 2], [5, 8]));
+    expect(s.skifte(5, 5)).toEqual({ gren: OE, stamme: S, modGrenen: true });
+    helt(s);
+  });
+
+  it('visker man en del af et sporskifte væk, bliver det et almindeligt stykke', () => {
+    const a = traek(new Spor(12), lige([5, 1], [5, 9]));
+    const s = traek(a, lige([5, 5], [8, 5]));
+    s.skift(5, 5);
+    s.fjern(6, 5);
+    expect(s.sider(5, 5)).toEqual([N, S]);
+    expect(s.gem().tern.every(([, , m]) => m < 16)).toBe(true);
+    helt(s);
+  });
+
+  it('på broer og i tunneler (kanSkifte siger nej) er der højst to forbindelser som før', () => {
+    const ikkeHer = (k: number) => k !== 5;
+    const traekUden = (foer: Spor, sti: Tern[]) => {
+      const t = new SporTraek(foer, alt, ikkeHer);
+      t.start(sti[0][0], sti[0][1]);
+      for (const [k, r] of sti.slice(1)) t.til(k, r);
+      return t.slut();
+    };
+    const a = traekUden(new Spor(10), lige([5, 1], [5, 8]));
+    const s = traekUden(a, lige([1, 4], [8, 4]));
+    expect(s.sider(5, 4)).toEqual([OE, V]);
+    const t = traekUden(a, lige([1, 4], [5, 4]));
+    expect(t.sider(5, 4)).toHaveLength(2);
+    expect(Spor.laes(s.gem(), 10, alt, ikkeHer)).not.toBeNull();
+    // et gemt skifte, hvor der ikke må være skifter, afvises
+    expect(Spor.laes(traek(a, lige([1, 4], [8, 4])).gem(), 10, alt, ikkeHer)).toBeNull();
   });
 
   it('spor kan kun ligge på græs: fingeren over vand siger nej, og sporet stopper', () => {

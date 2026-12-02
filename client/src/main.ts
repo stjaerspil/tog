@@ -134,7 +134,9 @@ declare global {
       spil: () => {
         vaerktoej: string | null;
         spor: [number, number, number][];
-        tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number }[] } | null;
+        tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
+        /** Sporskifterne: tern, stamme, gren, og om skiftet står mod grenen. */
+        skifter: { k: number; r: number; stamme: number; gren: number; modGrenen: boolean }[];
       } | null;
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
@@ -164,7 +166,21 @@ window.tog = {
     return {
       vaerktoej: spil.vaerktoej,
       spor: s.gem().tern,
-      tog: t ? { koerer: t.koerer, holder: t.holder > 0, lokoForrest: t.lokoForrest, vogne: t.vogne(s).map((v) => punkt(s, v)) } : null,
+      tog: t
+        ? {
+            koerer: t.koerer,
+            holder: t.holder > 0,
+            lokoForrest: t.lokoForrest,
+            vogne: t.vogne(s).map((v) => {
+              const p = punkt(s, v);
+              return { ...p, skjult: spil!.vognSkjult(p.x, p.y) };
+            }),
+          }
+        : null,
+      skifter: s
+        .gem()
+        .tern.filter(([k, r]) => s.erSkifte(k, r))
+        .map(([k, r]) => ({ k, r, ...s.skifte(k, r)! })),
     };
   },
   sted: (x, y) => {

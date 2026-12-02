@@ -45,6 +45,8 @@ export const LYDE = {
   klik: { dele: [tone(900, 0.04, 'square', 0.04, 700), stoej(0.03, 0.06, 3000)], pause: 70 },
   /** Sporet bliver til en rundbane. */
   rundt: { dele: [523, 659, 784].map((f, i) => tone(f, 0.16, 'triangle', 0.14, f, i * 0.1)), pause: 300 },
+  /** Et sporskifte skifter vej: et dybt klonk af træ og metal. */
+  klonk: { dele: [tone(190, 0.09, 'square', 0.1, 120), stoej(0.07, 0.14, 900), tone(330, 0.06, 'triangle', 0.1, 260, 0.06)], pause: 120 },
   /** Viskelæderet fjerner et stykke. */
   visk: { dele: [stoej(0.12, 0.1, 1400)], pause: 90 },
 
