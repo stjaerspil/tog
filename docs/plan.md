@@ -194,3 +194,4 @@ Går forud for teksten ovenfor, hvor de to er uenige.
 - Martin har givet lov til at bygge, merge og deploye uden hans indblanding.
 - Fase 1 er kun: børn tegner spor med fingeren, sporene finder selv sammen, ingen sporskifter, og ét tog kan køre på skinnerne.
 - Punkt 5 til 9 i afsnit 11 følger mine anbefalinger, til Martin siger andet.
+- 2/12: Martin har valgt, at fase 5 (sporskifter, krydsninger, broer og tunneler) bygges før byer og stationer. Sporskifter tegnes (et spor trukket ud fra siden af et andet), et tryk på skiftet eller håndtaget skifter vej, og en pil viser vejen. Et spor lige over et andet bliver en krydsning. Over vand bliver sporet en bro og i et bjerg en tunnel, af sig selv. Skifter og krydsninger kun på græs. Signaler, overkørsler og drejeskive er ikke med.

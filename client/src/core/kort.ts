@@ -76,7 +76,7 @@ function stoej(n: number, celle: number, rnd: () => number): (kol: number, raek:
 
 /**
  * Kortet i fase 1: en stor eng i skoven, mest græs, så der er plads til at tegne spor. Skov langs kanten,
- * et par klumper skov og en lille sø. De rigtige baner kommer i fase 6.
+ * et par klumper skov, en lille sø (til broer) og en bjergryg (til tunneler). De rigtige baner kommer i fase 6.
  */
 export function lavTogkort(stoerrelse = STANDARD_STOERRELSE, froe = 7): Kort {
   const n = stoerrelse;
@@ -109,5 +109,13 @@ export function lavTogkort(stoerrelse = STANDARD_STOERRELSE, froe = 7): Kort {
   const bx = Math.round(n * 0.2);
   const by = Math.round(n * 0.78);
   for (const [dk, dr] of [[0, 0], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2]]) kort.saet(bx + dk, by + dr, 'bjerg');
+  // En bjergryg ude på engen, som sporet kan gå i tunnel igennem (fase 5).
+  const rx = Math.round(n * 0.23);
+  const ry = Math.round(n * 0.54);
+  for (let r = ry - 4; r <= ry + 4; r++) {
+    for (let k = rx - 3; k <= rx + 3; k++) {
+      if (kort.indenfor(k, r) && Math.hypot((k - rx) / 2.6, (r - ry) / 4.2) < 1) kort.saet(k, r, 'bjerg');
+    }
+  }
   return kort;
 }

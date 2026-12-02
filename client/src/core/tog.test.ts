@@ -233,3 +233,134 @@ describe('Toget', () => {
     void N;
   });
 });
+
+describe('Sporskifter og krydsninger', () => {
+  /** Et lige spor fra (2, 5) til (14, 5) og en gren fra (6, 5) mod syd til (6, 9): stammen er vest. */
+  function medGren(): Spor {
+    const a = lige(2, 14);
+    const s = traek(a, [[6, 5], [6, 6], [6, 7], [6, 8], [6, 9]]);
+    s.saetStamme(6, 5, V);
+    return s;
+  }
+
+  /** Kør toget, til togets forreste ende er nået et af ternene, eller tiden er gået. */
+  function koerTil(s: Spor, tog: Tog, maal: (x: number, y: number) => boolean, sek = 20): boolean {
+    for (let t = 0; t < sek; t += 1 / 60) {
+      tog.opdater(s, 1 / 60);
+      expect(tog.paaSporet(s)).toBe(true);
+      const p = punkt(s, tog.front);
+      if (maal(p.x, p.y)) return true;
+    }
+    return false;
+  }
+
+  it('fra stammen kører toget lige ud, når skiftet står lige ud', () => {
+    const s = medGren();
+    expect(s.skifte(6, 5)).toMatchObject({ gren: S, stamme: V, modGrenen: false });
+    const tog = Tog.paa(s, 3, 5)!;
+    // toget vender mod øst? Ellers kører det først til enden ved 2 og tilbage.
+    expect(koerTil(s, tog, (x) => x > 12)).toBe(true);
+  });
+
+  it('skiftes sporskiftet, kører toget ud ad grenen, og vognene følger efter', () => {
+    const s = medGren();
+    s.skift(6, 5);
+    const tog = Tog.paa(s, 3, 5)!;
+    expect(koerTil(s, tog, (_x, y) => y > 8.5)).toBe(true);
+    // alle vogne er på grenen eller i skiftet, ingen på det lige spor øst for skiftet
+    for (const v of tog.vogne(s)) {
+      const p = punkt(s, v);
+      expect(p.x).toBeLessThan(6.51);
+    }
+  });
+
+  it('skiftes sporskiftet, mens toget kører over det, hopper vognene ikke', () => {
+    const s = medGren();
+    const tog = Tog.paa(s, 3, 5)!;
+    // kør, til lokomotivet er forbi skiftet mod øst, og vognene endnu er bag det
+    expect(koerTil(s, tog, (x) => x > 6.7)).toBe(true);
+    const foer = tog.vogne(s).map((v) => punkt(s, v));
+    s.skift(6, 5);
+    const efter = tog.vogne(s).map((v) => punkt(s, v));
+    expect(efter).toEqual(foer);
+    // og toget kører videre mod øst, for det er allerede forbi
+    expect(koerTil(s, tog, (x) => x > 12)).toBe(true);
+  });
+
+  it('fra grenen kører toget altid ud ad stammen, uanset hvordan skiftet står', () => {
+    const s = medGren();
+    for (const modGrenen of [false, true]) {
+      s.stil(6, 5, modGrenen);
+      const tog = Tog.paa(s, 6, 8)!;
+      // kør til (6, 9)-enden og tilbage, eller direkte mod skiftet
+      expect(koerTil(s, tog, (x, y) => y < 5.2 && x < 4.5, 30)).toBe(true);
+    }
+  });
+
+  it('toget kører lige over krydsningerne, hvor to rundbaner krydser hinanden', () => {
+    const s = traek(ring(2, 2, 6, 6), [[4, 4], [9, 4], [9, 9], [4, 9], [4, 4]].flatMap(([k, r], i, a) => {
+      if (i === 0) return [[k, r] as Tern];
+      const [k0, r0] = a[i - 1];
+      const n = Math.abs(k - k0) + Math.abs(r - r0);
+      return Array.from({ length: n }, (_, j) => [k0 + Math.sign(k - k0) * (j + 1), r0 + Math.sign(r - r0) * (j + 1)] as Tern);
+    }));
+    expect(s.erKrydsning(6, 4)).toBe(true);
+    expect(s.erKrydsning(4, 6)).toBe(true);
+    for (const [k, r] of [[3, 2], [7, 4]] as Tern[]) {
+      const tog = Tog.paa(s, k, r)!;
+      const set = new Set<string>();
+      for (let i = 0; i < 60 * 30; i++) {
+        tog.opdater(s, 1 / 60);
+        expect(tog.paaSporet(s)).toBe(true);
+        expect(tog.holder).toBe(0);
+        const p = punkt(s, tog.front);
+        set.add(`${Math.round(p.x)},${Math.round(p.y)}`);
+      }
+      // toget blev på sin egen ring og kom over begge krydsninger
+      expect(set.has('6,4')).toBe(true);
+      expect(set.has('4,6')).toBe(true);
+      expect(set.size).toBe(k === 3 ? 16 : 20); // ringenes omkreds
+    }
+  });
+
+  it('bliver et tern under toget til et sporskifte, kører toget videre', () => {
+    const s = lige(2, 14);
+    const tog = Tog.paa(s, 7, 5)!;
+    const nyt = traek(s, [[7, 5], [7, 6], [7, 7]]);
+    expect(nyt.erSkifte(7, 5)).toBe(true);
+    expect(tog.tilpas(nyt, s)).toBe(true);
+    for (let i = 0; i < 60 * 10; i++) {
+      tog.opdater(nyt, 1 / 60);
+      expect(tog.paaSporet(nyt)).toBe(true);
+    }
+  });
+
+  it('mange tilfældige spor med skifter: toget kører uden at gå i stykker', () => {
+    let x = 7;
+    const rnd = () => ((x = (x * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    for (let n = 0; n < 40; n++) {
+      let s = ring(2, 2, 9, 8);
+      for (let j = 0; j < 4; j++) {
+        let p: Tern = [2 + Math.floor(rnd() * 8), 2 + Math.floor(rnd() * 7)];
+        const sti: Tern[] = [p];
+        for (let i = 0; i < 8; i++) {
+          const d = Math.floor(rnd() * 4);
+          p = [Math.min(12, Math.max(0, p[0] + [0, 1, 0, -1][d])), Math.min(12, Math.max(0, p[1] + [-1, 0, 1, 0][d]))];
+          sti.push(p);
+        }
+        s = traek(s, sti);
+      }
+      const start = s.gem().tern[0];
+      const tog = Tog.paa(s, start[0], start[1])!;
+      for (let i = 0; i < 60 * 20; i++) {
+        if (i % 90 === 0) for (const [k, r] of s.gem().tern) s.skift(k, r);
+        tog.opdater(s, 1 / 60);
+        expect(tog.paaSporet(s)).toBe(true);
+        // vognene står med fast afstand (eller tæt ved en ende)
+        const v = tog.vogne(s).map((q) => punkt(s, q));
+        for (let i2 = 1; i2 < VOGNE; i2++) expect(Math.hypot(v[i2].x - v[i2 - 1].x, v[i2].y - v[i2 - 1].y)).toBeLessThan(AFSTAND + 1e-6);
+      }
+    }
+  });
+});
+

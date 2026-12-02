@@ -17,7 +17,7 @@
 import type { Terraen } from '../core/kort';
 import type { Billede } from './billedark';
 import { TILE_H, TILE_W } from './iso';
-import { SPOR_STYKKER, tegnSpor } from './sporTegning';
+import { BRO_STYKKER, SKIFTE_STYKKER, SPOR_STYKKER, tegnBro, tegnSkifte, tegnSpor, tegnTunnel } from './sporTegning';
 
 export const SKALA = 4;
 
@@ -238,8 +238,13 @@ function opskrifter(): Opskrift[] {
     { navn: 'markoer', boks: TERN, tegn: markoer },
   );
   ['#ffffff', '#ff8fb8', '#ffe14d', '#b48cff'].forEach((f, i) => ud.push({ navn: `blomst-${i}`, boks: [-7, -7, 7, 7], tegn: blomst(f) }));
-  // Togets spor (Tog): ti stykker, der lægges fladt på jorden.
-  for (const m of SPOR_STYKKER) ud.push({ navn: `spor-${m}`, boks: [-HW - 3, -HH - 12, HW + 3, HH + 3], tegn: tegnSpor(m) });
+  // Togets spor (Tog), der lægges fladt på jorden: ti stykker, krydsningen, sporskifterne og broerne.
+  const SPOR_BOKS: [number, number, number, number] = [-HW - 3, -HH - 12, HW + 3, HH + 3];
+  for (const m of SPOR_STYKKER) ud.push({ navn: `spor-${m}`, boks: SPOR_BOKS, tegn: tegnSpor(m) });
+  for (const { maske, stamme } of SKIFTE_STYKKER) ud.push({ navn: `skifte-${maske}-${stamme}`, boks: SPOR_BOKS, tegn: tegnSkifte(maske, stamme) });
+  for (const m of BRO_STYKKER) ud.push({ navn: `bro-${m}`, boks: [-HW - 3, -HH - 12, HW + 3, HH + 10], tegn: tegnBro(m) });
+  // Tunnelernes åbninger, én for hver side af bjergternet.
+  for (const side of [0, 1, 2, 3] as const) ud.push({ navn: `tunnel-${side}`, boks: [-HW - 3, -HH - 44, HW + 3, HH + 3], tegn: tegnTunnel(side) });
   return ud;
 }
 

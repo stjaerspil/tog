@@ -1,31 +1,32 @@
 /**
- * Spillet i fase 1: tegn spor med fingeren, visk ud, og sæt ét tog på sporet.
+ * Spillet: tegn spor med fingeren, visk ud, og sæt ét tog på sporet.
  *
  * - Spor-knappen: én finger tegner spor, hvor den går. To fingre flytter og zoomer kortet, også mens der tegnes.
  * - Viskelæderet: én finger fjerner spor, hvor den går.
  * - Tog-knappen: et tryk på sporet sætter toget dér (der er ét tog). Én finger flytter kortet.
  * - Et tryk på toget får det til at fløjte og stoppe, og et tryk mere får det til at køre igen.
  * - Trykkes den valgte knap igen, er ingen valgt, og én finger flytter kortet.
+ * - Sporskifter, krydsninger, broer og tunneler tegnes med sporet (core/spor.ts og core/sporTerraen.ts). Et tryk på
+ *   et sporskifte eller dets håndtag skifter vej med et klonk (med spor-knappen, tog-knappen eller ingen knap valgt).
  * Sporet gemmes i localStorage pr. profil og ligger der igen, når siden genindlæses.
  *
  * Kun knapper og tryk (click virker med både finger og mus). Ingen tekst, hover, højreklik eller tastatur.
  */
-import type { Kort } from '../core/kort';
 import { load, save, storageKey, type KeyValueStore } from '../core/profil';
 import { Spor, SporTraek, ternPaaVejen, type Skridt } from '../core/spor';
+import { kanLigge, kanSkifte } from '../core/sporTerraen';
 import { punkt, Tog } from '../core/tog';
 import type { KortScene, Tegner } from '../render/KortScene';
-import { screenToTileF, tileToScreen } from '../render/iso';
-import { SporLag, TogLag } from '../render/SporLag';
+import { screenToTile, screenToTileF, tileToScreen } from '../render/iso';
+import { haandtag, SporLag, TogLag } from '../render/SporLag';
 import { lydspiller } from './lydspiller';
 
 export type Vaerktoej = 'spor' | 'visk' | 'tog';
 
-/** Spor kan kun ligge på græs i fase 1. Broer og tunneler kommer i fase 5. */
-export const kanLigge = (kort: Kort) => (k: number, r: number) => kort.indenfor(k, r) && kort.hent(k, r) === 'graes';
-
 /** Hvor tæt på toget (i skærmpunkter) et tryk skal være for at ramme det. */
 const RAM_TOG = 44;
+/** Hvor tæt på et sporskiftes håndtag (i skærmpunkter) et tryk skal være (mindst 64 punkter bredt i alt). */
+const RAM_HAANDTAG = 40;
 
 function knap(navn: string, ikon: string, tryk: () => void): HTMLButtonElement {
   const b = document.createElement('button');
@@ -62,6 +63,8 @@ export class Spil {
   private readonly rod: HTMLElement;
   private readonly knapper = new Map<Vaerktoej, HTMLButtonElement>();
   private readonly kanLigge: (k: number, r: number) => boolean;
+  private readonly kanSkifte: (k: number, r: number) => boolean;
+  private readonly iTunnel: (k: number, r: number) => boolean;
   private readonly lagerNoegle: string;
   private readonly opdater = (_t: number, delta: number) => this.tik(delta / 1000);
   private readonly tryk = (wx: number, wy: number) => this.trykPaaKortet(wx, wy);
@@ -75,8 +78,10 @@ export class Spil {
     this.lagerNoegle = storageKey(spiller, 'spor');
     const kort = scene.kort;
     this.kanLigge = kanLigge(kort);
-    this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, this.kanLigge) ?? new Spor(kort.stoerrelse);
-    this.sporLag = new SporLag(scene);
+    this.kanSkifte = kanSkifte(kort);
+    this.iTunnel = (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'bjerg';
+    this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, this.kanLigge, this.kanSkifte) ?? new Spor(kort.stoerrelse);
+    this.sporLag = new SporLag(scene, kort);
     this.togLag = new TogLag(scene);
     this.sporLag.tegn(this.spor);
 
@@ -122,7 +127,7 @@ export class Spil {
         const p = this.tern(wx, wy);
         this.sidst = p;
         this.sagdeNej = false;
-        this.traek = new SporTraek(this.spor, this.kanLigge);
+        this.traek = new SporTraek(this.spor, this.kanLigge, this.kanSkifte);
         if (!this.traek.start(Math.round(p.x), Math.round(p.y))) {
           this.traek = null;
           this.nej();
@@ -137,7 +142,7 @@ export class Spil {
           // Startede fingeren på vand eller skov, begynder sporet, når den kommer ind på græsset.
           const i = vej.findIndex(([k, r]) => this.kanLigge(k, r));
           if (i < 0) return;
-          this.traek = new SporTraek(this.spor, this.kanLigge);
+          this.traek = new SporTraek(this.spor, this.kanLigge, this.kanSkifte);
           this.traek.start(vej[i][0], vej[i][1]);
           vej = vej.slice(i + 1);
         }
@@ -159,8 +164,8 @@ export class Spil {
         this.traek = null;
         this.sidst = null;
         if (!t || t.sti.length < 2) {
-          // Et tryk uden træk: rammer det toget, fløjter det.
-          this.trykPaaToget(wx, wy);
+          // Et tryk uden træk: rammer det toget, fløjter det. Ellers skifter et sporskifte vej.
+          if (!this.trykPaaToget(wx, wy)) this.trykPaaSkifte(wx, wy);
           this.sporLag.tegn(this.spor);
           return;
         }
@@ -241,6 +246,7 @@ export class Spil {
   /** Et tryk på kortet uden tegneværktøj (tog-knappen eller ingen knap valgt). */
   private trykPaaKortet(wx: number, wy: number): void {
     if (this.trykPaaToget(wx, wy)) return;
+    if (this.trykPaaSkifte(wx, wy)) return;
     if (this.vaerktoej !== 'tog') return;
     const t = this.tern(wx, wy);
     const tog = Tog.paa(this.spor, Math.round(t.x), Math.round(t.y));
@@ -255,6 +261,44 @@ export class Spil {
     this.tog.tryk();
     lydspiller.spil('floejt');
     return true;
+  }
+
+  /** Det sporskifte, et punkt i verden rammer (ternet selv eller håndtaget ved siden af), eller null. */
+  skifteVed(wx: number, wy: number): [number, number] | null {
+    const t = screenToTile(wx, wy);
+    if (this.spor.erSkifte(t.col, t.row)) return [t.col, t.row];
+    const maks = Math.max(24, RAM_HAANDTAG / this.scene.status().zoom);
+    let bedst: [number, number] | null = null;
+    let afstand = maks;
+    for (let r = t.row - 2; r <= t.row + 2; r++) {
+      for (let k = t.col - 2; k <= t.col + 2; k++) {
+        const h = haandtag(this.spor, k, r);
+        if (!h) continue;
+        const s = tileToScreen(h.x, h.y);
+        // Kuglen sidder et stykke over jorden.
+        const d = Math.min(Math.hypot(s.x - wx, s.y - wy), Math.hypot(s.x - wx, s.y - 28 - wy));
+        if (d < afstand) {
+          afstand = d;
+          bedst = [k, r];
+        }
+      }
+    }
+    return bedst;
+  }
+
+  /** Rammer trykket et sporskifte, skifter det vej med et klonk. */
+  private trykPaaSkifte(wx: number, wy: number): boolean {
+    const sk = this.skifteVed(wx, wy);
+    if (!sk || !this.spor.skift(sk[0], sk[1])) return false;
+    lydspiller.spil('klonk');
+    this.sporLag.tegn(this.spor);
+    save(this.lager, this.noegle(), this.spor.gem());
+    return true;
+  }
+
+  /** Er vognen i en tunnel (og kan ikke ses)? */
+  vognSkjult(x: number, y: number): boolean {
+    return this.iTunnel(Math.round(x), Math.round(y));
   }
 
   /** Den vogn, et punkt i verden rammer, eller null. */
@@ -279,7 +323,7 @@ export class Spil {
   /** Tiden går. */
   tik(dt: number): void {
     this.tog?.opdater(this.spor, Math.min(dt, 0.1));
-    this.togLag.tegn(this.spor, this.tog);
+    this.togLag.tegn(this.spor, this.tog, this.iTunnel);
   }
 
   /** Til browsertestene: sæt toget på et tern. */
