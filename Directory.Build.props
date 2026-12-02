@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- Låsefiler, så licenstjekket kan se alle NuGet-pakker, også dem der følger med andre. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+</Project>
