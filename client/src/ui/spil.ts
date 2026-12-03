@@ -36,7 +36,7 @@ function knap(navn: string, ikon: string, tryk: () => void): HTMLButtonElement {
   // aria-label er til skærmlæsere og tests, ikke til børnene.
   b.setAttribute('aria-label', navn);
   const i = document.createElement('img');
-  // Relativt til mappen, spillet ligger i (roden af subdomænet eller /spil/tog/).
+  // Relativt til mappen, spillet ligger i (/spil/tog/ på portalens domæne).
   i.src = `${import.meta.env.BASE_URL}ikoner/ico-${ikon}.svg`;
   i.alt = '';
   i.draggable = false;

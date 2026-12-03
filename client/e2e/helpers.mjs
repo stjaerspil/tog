@@ -24,9 +24,10 @@ export async function launch() {
  */
 export async function open(browser, size, sti = '/?kort=proeve', foer = async () => {}) {
   const context = await browser.newContext(SIZES[size]);
-  // Portalen svarer ikke på en lokal adresse. Afvis kaldene med det samme, så siden ikke venter på dem (load-hændelsen
+  // Portalen findes ikke på testens vært. Afvis kaldene med det samme, så siden ikke venter på dem (load-hændelsen
   // venter på portalens script), og testene ikke afhænger af, om portalen kan nås fra CI.
-  await context.route(/^https:\/\/([a-z0-9-]+\.)?stjaerspillet\.dk\//, (r) => r.abort());
+  // Portalen ligger på samme domæne som spillet og hentes med sti fra roden (/sdk/stjaer.js, /api/v1/...).
+  await context.route((u) => u.origin === new URL(BASE_URL).origin && /^\/(sdk|api)\//.test(u.pathname), (r) => r.abort());
   // En test kan lytte med på det, siden henter, før den åbnes.
   await foer(context);
   const page = await context.newPage();
@@ -36,7 +37,7 @@ export async function open(browser, size, sti = '/?kort=proeve', foer = async ()
     if (m.type() !== 'error') return;
     const text = m.text();
     // Portalens SDK og /api/v1/mig afviser localhost. Det er forventet og ikke en fejl i spillet.
-    if (/stjaerspillet\.dk/.test(text) || /Failed to load resource/.test(text)) return;
+    if (/Failed to load resource/.test(text)) return;
     errors.push(text);
   });
   await page.addInitScript(() => {

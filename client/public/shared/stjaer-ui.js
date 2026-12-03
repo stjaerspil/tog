@@ -4,7 +4,6 @@
 // Spillet virker også uden login og hvis portalen ikke svarer: så er mig = { loggedIn: false, player: null }.
 (function (global) {
   "use strict";
-  var PORTAL = (global.Stjaer && global.Stjaer.portal) || "https://stjaerspillet.dk";
 
   function el(tag, cls, label, text) {
     var e = document.createElement(tag);
@@ -43,7 +42,7 @@
       b = el("button", "sj-btn", "Log ind", "🔑");
       b.setAttribute("data-testid", "login");
       b.addEventListener("click", function () {
-        if (!global.Stjaer) { global.location.href = PORTAL + "/"; return; }
+        if (!global.Stjaer) { global.location.href = "/"; return; }
         if (mig.loggedIn) global.Stjaer.skiftSpiller(); else global.Stjaer.logInd();
       });
     }
@@ -53,7 +52,7 @@
 
   function start(top) {
     var home = el("a", "sj-btn", "Til kortet", "🏠");
-    home.href = PORTAL + "/";
+    home.href = "/"; // portalen ligger på samme domæne som spillene
     home.setAttribute("data-testid", "home");
     var left = el("div", "sj-group"), right = el("div", "sj-group");
     left.appendChild(home);

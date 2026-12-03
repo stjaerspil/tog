@@ -1,9 +1,9 @@
-// Kopieret fra age-of-stjaer @ edc6458
+// Kopieret fra age-of-stjaer @ 8a43aea
 namespace Tog.Web;
 
 /// <summary>
-/// Spillet kan ligge i roden af sit eget subdomæne eller under en sti på portalens domæne (fx /spil/tog/).
-/// Stien skæres af, før resten af værten ser adressen, så begge dele virker med de samme filer.
+/// Spillet ligger under en sti på portalens domæne (/spil/tog/). I drift fjerner Coolify stien, før værten ser adressen.
+/// Sættes PathBase, gør værten det selv: så kan browsertesten køre spillet under stien, som det ligger live.
 /// </summary>
 public static class StiBase
 {

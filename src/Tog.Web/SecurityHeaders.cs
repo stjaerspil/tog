@@ -1,19 +1,17 @@
-// Kopieret fra age-of-stjaer @ 5732eca
+// Kopieret fra age-of-stjaer @ 8a43aea
 namespace Tog.Web;
 
 /// <summary>
-/// Sikkerhedsheaders på alle svar. CSP'en følger portalens spec: spillet må kun hente scripts fra sig selv
-/// og portalens SDK, og kun tale med portalen. Ingen inline scripts eller style-attributter.
+/// Sikkerhedsheaders på alle svar. CSP'en følger de fælles regler (docs/spil-regler.md i stjaerspil/mini-games): spillet ligger på
+/// portalens domæne, så alt er 'self', og ingen fremmede domæner er tilladt. Ingen inline scripts eller style-attributter.
 /// </summary>
 public static class SecurityHeaders
 {
-    public const string Portal = "https://stjaerspillet.dk";
-
     public const string ContentSecurityPolicy =
         "default-src 'self'; " +
-        $"script-src 'self' {Portal}; " +
-        $"connect-src 'self' {Portal}; " +
-        $"img-src 'self' data: blob: {Portal}; " +
+        "script-src 'self'; " +
+        "connect-src 'self'; " +
+        "img-src 'self' data: blob:; " +
         "style-src 'self'; " +
         "media-src 'self' data: blob:; " +
         "font-src 'self'; " +

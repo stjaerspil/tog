@@ -2,7 +2,8 @@
 using Tog.Web;
 using Microsoft.Net.Http.Headers;
 
-// Værten leverer kun klienten, i roden af eget subdomæne og under stien i PathBase (fx /spil/tog/ på portalens domæne).
+// Værten leverer kun klienten. Spillet ligger på https://stjaerspillet.dk/spil/tog/, og Coolify fjerner /spil/tog, før
+// værten ser adressen. Sættes PathBase (browsertesten gør det), skærer værten selv stien af.
 // Data (baner) ligger i portalen via /api/v1/indhold, og login ejes af portalen.
 // Portalens login-cookie sendes også hertil (fælles overdomæne), så værten må aldrig logge cookies eller
 // request-headers: ingen HttpLogging, og Microsoft.AspNetCore logger kun advarsler (appsettings.json).
