@@ -71,6 +71,10 @@ jobs:
           docker exec tog wget -q -O /dev/null http://127.0.0.1:8080/healthz
           curl -fsS http://127.0.0.1:8080/ | grep -q "<title>Tog"
           curl -fsS http://127.0.0.1:8080/shared/stjaer-ui.js >/dev/null
+          # samme spil under stien på portalens domæne
+          curl -fsS http://127.0.0.1:8080/spil/tog/ | grep -q "<title>"
+          curl -fsS http://127.0.0.1:8080/spil/tog/shared/stjaer-ui.js >/dev/null
+          curl -fsS http://127.0.0.1:8080/spil/tog/healthz
 
       - name: Containerens log
         if: always()

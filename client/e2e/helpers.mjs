@@ -22,11 +22,13 @@ export async function launch() {
  * Åbn siden og saml konsolfejl og CSP-brud. Portalen svarer ikke på en lokal adresse, og det er i orden.
  * Som standard kun prøvekortet fra fase 2 (uden banevalg), som kameraets tests bruger. Spillets tests giver selv en sti.
  */
-export async function open(browser, size, sti = '/?kort=proeve') {
+export async function open(browser, size, sti = '/?kort=proeve', foer = async () => {}) {
   const context = await browser.newContext(SIZES[size]);
   // Portalen svarer ikke på en lokal adresse. Afvis kaldene med det samme, så siden ikke venter på dem (load-hændelsen
   // venter på portalens script), og testene ikke afhænger af, om portalen kan nås fra CI.
   await context.route(/^https:\/\/([a-z0-9-]+\.)?stjaerspillet\.dk\//, (r) => r.abort());
+  // En test kan lytte med på det, siden henter, før den åbnes.
+  await foer(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));

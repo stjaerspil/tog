@@ -2,13 +2,15 @@
 using Tog.Web;
 using Microsoft.Net.Http.Headers;
 
-// Værten leverer kun klienten. Data (baner) ligger i portalen via /api/v1/indhold, og login ejes af portalen.
+// Værten leverer kun klienten, i roden af eget subdomæne og under stien i PathBase (fx /spil/tog/ på portalens domæne).
+// Data (baner) ligger i portalen via /api/v1/indhold, og login ejes af portalen.
 // Portalens login-cookie sendes også hertil (fælles overdomæne), så værten må aldrig logge cookies eller
 // request-headers: ingen HttpLogging, og Microsoft.AspNetCore logger kun advarsler (appsettings.json).
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
 var app = builder.Build();
+app.UseStiBase(app.Configuration["PathBase"]);
 app.UseSecurityHeaders();
 app.UseResponseCompression();
 app.UseDefaultFiles();

@@ -37,6 +37,8 @@ public sealed class HostTests(HostFactory factory) : IClassFixture<HostFactory>
     [Theory]
     [InlineData("/")]
     [InlineData("/editor")]
+    [InlineData("/spil/tog/")]
+    [InlineData("/spil/tog/?kort=proeve")]
     public async Task Forsiden_og_ukendte_sider_giver_klienten(string path)
     {
         var res = await _client.GetAsync(path, Ct);
@@ -83,5 +85,36 @@ public sealed class HostTests(HostFactory factory) : IClassFixture<HostFactory>
         Assert.DoesNotContain("unsafe-inline", csp);
         Assert.DoesNotContain("unsafe-eval", csp);
         Assert.Equal("nosniff", Assert.Single(res.Headers.GetValues("X-Content-Type-Options")));
+    }
+
+    // Spillet skal også virke under en sti på portalens domæne (https://stjaerspillet.dk/spil/tog/).
+    [Fact]
+    public async Task Under_stien_virker_healthz_filer_og_cache()
+    {
+        var sund = await _client.GetAsync("/spil/tog/healthz", Ct);
+        Assert.Equal(HttpStatusCode.OK, sund.StatusCode);
+        Assert.Contains("ok", await sund.Content.ReadAsStringAsync(Ct));
+
+        var fil = await _client.GetAsync("/spil/tog/assets/main-abc123.js", Ct);
+        Assert.Equal(HttpStatusCode.OK, fil.StatusCode);
+        Assert.Contains("immutable", fil.Headers.CacheControl?.ToString());
+
+        var manifest = await _client.GetAsync("/spil/tog/manifest.webmanifest", Ct);
+        Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType?.MediaType);
+
+        var mangler = await _client.GetAsync("/spil/tog/assets/findes-ikke.js", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, mangler.StatusCode);
+        Assert.Single(mangler.Headers.GetValues("Content-Security-Policy"));
+    }
+
+    [Theory]
+    [InlineData("/spil/tog", "/spil/tog/")]
+    [InlineData("/spil/tog?kort=proeve", "/spil/tog/?kort=proeve")]
+    public async Task Stien_uden_skraastreg_sendes_til_mappen(string path, string forventet)
+    {
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var res = await client.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+        Assert.Equal(forventet, res.Headers.Location?.OriginalString);
     }
 }
