@@ -16,7 +16,7 @@
  */
 import type { Terraen } from '../core/kort';
 import type { Billede } from './billedark';
-import { TILE_H, TILE_W } from './iso';
+import { TILE_H, TILE_W, tileToScreen } from './iso';
 import { BRO_STYKKER, SKIFTE_STYKKER, SPOR_STYKKER, tegnBro, tegnSkifte, tegnSpor, tegnTunnel } from './sporTegning';
 
 export const SKALA = 4;
@@ -171,6 +171,10 @@ function blomst(farve: string): Tegn {
 
 const bjerg: Tegn = (c) => {
   skygge(c, 30, 11, 4);
+  bjergTop(c);
+};
+
+function bjergTop(c: CanvasRenderingContext2D): void {
   c.save();
   c.scale(1.25, 1.35);
   sti(c, 'M-26,8 L-8,-30 L4,-14 L12,-24 L28,8 Z', '#a39d92', INK, 2.2);
@@ -178,7 +182,22 @@ const bjerg: Tegn = (c) => {
   sti(c, 'M12,-24 L8,-17 L16,-17 Z', '#ffffff', INK, 1.6);
   sti(c, 'M-8,-30 L-2,6 M12,-24 L10,6', undefined, '#8e887d', 2);
   c.restore();
-};
+}
+
+/**
+ * Bjergets skråning foran en tunnelåbning på bagsiden (nord og vest): et lille bjerg skubbet hen mod åbningen, så
+ * sporet forsvinder bag klippen, og kun stenbuens kant ses over den, som når en rigtig tunnel vender væk fra os.
+ */
+function tunnelFjeld(side: 0 | 3): Tegn {
+  const p = tileToScreen(side === 0 ? 0 : -0.5, side === 0 ? -0.5 : 0);
+  return (c) => {
+    c.save();
+    c.translate(p.x * 0.45, p.y * 0.45 + 7);
+    c.scale(side === 0 ? -0.9 : 0.9, 0.9);
+    bjergTop(c);
+    c.restore();
+  };
+}
 
 const guld: Tegn = (c) => {
   skygge(c, 26, 10);
@@ -245,6 +264,7 @@ function opskrifter(): Opskrift[] {
   for (const m of BRO_STYKKER) ud.push({ navn: `bro-${m}`, boks: [-HW - 3, -HH - 12, HW + 3, HH + 10], tegn: tegnBro(m) });
   // Tunnelernes åbninger, én for hver side af bjergternet.
   for (const side of [0, 1, 2, 3] as const) ud.push({ navn: `tunnel-${side}`, boks: [-HW - 3, -HH - 44, HW + 3, HH + 3], tegn: tegnTunnel(side) });
+  for (const side of [0, 3] as const) ud.push({ navn: `tunnel-fjeld-${side}`, boks: [-HW - 12, -HH - 44, HW + 12, HH + 12], tegn: tunnelFjeld(side) });
   return ud;
 }
 
