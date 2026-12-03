@@ -5,9 +5,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Hele browsertesten kører hver nat på main kl. 04 dansk vintertid (03 UTC). Om sommeren (CEST) bliver det kl. 05.
+  # GitHub kan starte en planlagt kørsel lidt forsinket.
+  schedule:
+    - cron: '0 3 * * *'
+  # Start CI i hånden: kører hele browsertesten (Actions > CI > Run workflow).
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -17,8 +24,24 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      browser: ${{ steps.aendringer.outputs.browser }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Skal browseren med? (PR'er med kun docs, vært, tests eller værktøjer springer browsertesten over)
+        id: aendringer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "browser=ja" >> "$GITHUB_OUTPUT"; exit 0; fi
+          filer=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --jq '.[].filename')
+          echo "$filer"
+          if [ "$(echo "$filer" | wc -l)" -ge 100 ] || echo "$filer" | grep -qvE '^(docs/|design/|src/|tests/|tools/)|\.md$'; then
+            echo "browser=ja" >> "$GITHUB_OUTPUT"
+          else
+            echo "browser=nej" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -78,10 +101,16 @@ jobs:
 
   # Browsertesten kører på vores egen runner (stjaerspil/ci-runner på Netcup), som har Chromium og .NET 10 i imaget.
   # PR'er fra forks må aldrig køre kode på serveren, så de (og kun de) kører på GitHubs egne maskiner.
+  # Ved PR'er og push til main kun røgtesten (e2e/roeg/, få minutter), som skal være grøn før merge.
+  # Om natten og ved start i hånden hele browsertesten (e2e/*.test.mjs).
+  # Checket hedder stadig "e2e", så det påkrævede check også passer på ældre PR'er.
   e2e:
     needs: test
-    runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "stjaer-e2e"]') || 'ubuntu-latest' }}
-    timeout-minutes: 90
+    if: needs.test.outputs.browser == 'ja'
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "stjaer-e2e"]') || 'ubuntu-latest' }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 90 || 30 }}
+    env:
+      HELE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -117,10 +146,10 @@ jobs:
         working-directory: client
         run: npx playwright install --with-deps chromium
 
-      - name: Browsertest med touch i iPad- og telefonstørrelse
+      - name: Røgtest (PR og push) eller hele browsertesten (om natten og i hånden)
         working-directory: client
         # Egen runner har 6 kerner: tre testfiler ad gangen. GitHubs maskiner: én ad gangen som før.
-        run: node --test --test-concurrency=${{ runner.environment == 'self-hosted' && 3 || 1 }} e2e/*.test.mjs
+        run: node --test --test-concurrency=${{ runner.environment == 'self-hosted' && 3 || 1 }} ${{ env.HELE == 'true' && 'e2e/*.test.mjs' || 'e2e/roeg/*.test.mjs' }}
         env:
           BASE_URL: http://127.0.0.1:8080
           SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
