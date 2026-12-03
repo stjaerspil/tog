@@ -1,6 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fingre, launch, open, screenshot, stroeg, trykPaaKnap } from './helpers.mjs';
+import { byg, fingre, launch, open, screenshot, stroeg, trykPaaKnap } from './helpers.mjs';
 
 let browser;
 before(async () => (browser = await launch()));
@@ -21,12 +21,61 @@ const sider = (spor, k, r) => spor.find((t) => t[0] === k && t[1] === r)?.[2] ??
 const RING = [[20, 20], [27, 20], [27, 25], [20, 25], [20, 20]];
 
 describe('tegn spor med fingeren', () => {
+  it('en streg viser et spøgelsesspor, og først hammeren bygger det; uden hammeren forsvinder det', async () => {
+    const { context, page, errors } = await spillet('ipad');
+    try {
+      const f = await fingre(page);
+      // En finger, der går skråt, giver en lige streg: den låses vandret efter, hvor fingeren mest peger.
+      await stroeg(page, await ternPaaSiden(page, [[20, 22], [24, 22.8], [26, 23.4]]));
+      let s = await tilstand(page);
+      assert.equal(s.spor.length, 0, 'intet er bygget endnu');
+      assert.deepEqual(s.linje.tern, [[20, 22], [21, 22], [22, 22], [23, 22], [24, 22], [25, 22], [26, 22]]);
+      assert.equal(s.linje.ok, 7);
+      await page.locator('[data-knap="hammer"]').waitFor({ state: 'visible', timeout: 5000 });
+      await screenshot(page, 'streg-ipad-spoegelse');
+      // Et tryk et andet sted: stregen forsvinder.
+      const [p] = await ternPaaSiden(page, [[22, 26]]);
+      await f.tryk(p[0], p[1]);
+      await page.waitForTimeout(200);
+      s = await tilstand(page);
+      assert.equal(s.linje, null);
+      assert.equal(s.spor.length, 0);
+      assert.ok(await page.locator('[data-knap="hammer"]').isHidden(), 'hammeren er væk');
+      // En ny streg, og hammeren bygger den.
+      await byg(page, await ternPaaSiden(page, [[20, 22], [26, 22]]));
+      s = await tilstand(page);
+      assert.equal(s.spor.length, 7);
+      assert.equal(s.linje, null);
+      assert.ok((await page.evaluate(() => window.tog.lyde())).includes('plop'));
+      await screenshot(page, 'streg-ipad-bygget');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('en streg mod skoven er rød fra skoven, og hammeren bygger stykket før', async () => {
+    const { context, page, errors } = await spillet('ipad');
+    try {
+      await page.evaluate(() => window.tog.kig(37, 24));
+      await stroeg(page, await ternPaaSiden(page, [[33, 24], [44, 24]]));
+      const s = await tilstand(page);
+      assert.equal(s.linje.tern.length, 12);
+      assert.equal(s.linje.ok, 7, 'grønt fra (33, 24) til (39, 24)');
+      await page.locator('[data-knap="hammer"]').waitFor({ state: 'visible', timeout: 5000 });
+      await screenshot(page, 'streg-ipad-skov');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('spor-knappen er valgt, og en rundbane tegnet med én finger finder selv sammen', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
       assert.equal((await tilstand(page)).vaerktoej, 'spor');
       await screenshot(page, 'spor-ipad-start');
-      await stroeg(page, await ternPaaSiden(page, RING));
+      await byg(page, await ternPaaSiden(page, RING));
       const s = await tilstand(page);
       assert.equal(s.spor.length, 24, `rundbanen har 24 tern: ${s.spor.length}`);
       // hvert tern har præcis to forbindelser (ingen løse ender)
@@ -43,8 +92,8 @@ describe('tegn spor med fingeren', () => {
   it('to spor kobles sammen, når man slipper ved en løs ende, og sporet ligger der efter genindlæsning', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
-      await stroeg(page, await ternPaaSiden(page, [[18, 22], [23, 22]]));
-      await stroeg(page, await ternPaaSiden(page, [[24, 26], [24, 22]]));
+      await byg(page, await ternPaaSiden(page, [[18, 22], [23, 22]]));
+      await byg(page, await ternPaaSiden(page, [[24, 26], [24, 22]]));
       const s = await tilstand(page);
       assert.equal(sider(s.spor, 23, 22), 2 | 8, 'enden er koblet videre mod øst');
       assert.equal(sider(s.spor, 24, 22), 4 | 8, 'og svinget ned');
@@ -63,7 +112,7 @@ describe('tegn spor med fingeren', () => {
     try {
       // Skoven til højre på engen begynder ved (40, 24). Træk fra græsset ind i skoven.
       await page.evaluate(() => window.tog.kig(37, 24));
-      await stroeg(page, await ternPaaSiden(page, [[33, 24], [44, 24]]));
+      await byg(page, await ternPaaSiden(page, [[33, 24], [44, 24]]));
       const s = await tilstand(page);
       const xs = s.spor.map((t) => t[0]);
       assert.ok(Math.max(...xs) < 40, `sporet stoppede ved skoven: ${Math.max(...xs)}`);
@@ -92,7 +141,7 @@ describe('tegn spor med fingeren', () => {
   it('viskelæderet fjerner spor, hvor fingeren går', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
-      await stroeg(page, await ternPaaSiden(page, [[18, 22], [28, 22]]));
+      await byg(page, await ternPaaSiden(page, [[18, 22], [28, 22]]));
       const f = await fingre(page);
       await trykPaaKnap(page, f, 'visk');
       assert.equal((await tilstand(page)).vaerktoej, 'visk');
@@ -113,7 +162,7 @@ describe('ét tog på sporet', () => {
   it('tog-knappen sætter toget på sporet, og det kører rundt i rundbanen uden at køre af', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
-      await stroeg(page, await ternPaaSiden(page, RING));
+      await byg(page, await ternPaaSiden(page, RING));
       const f = await fingre(page);
       await trykPaaKnap(page, f, 'tog');
       const [p] = await ternPaaSiden(page, [[23, 25]]);
@@ -156,7 +205,7 @@ describe('ét tog på sporet', () => {
   it('et tryk på toget får det til at fløjte og stoppe, og et tryk mere starter det', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
-      await stroeg(page, await ternPaaSiden(page, RING));
+      await byg(page, await ternPaaSiden(page, RING));
       assert.ok(await page.evaluate(() => window.tog.saetTog(23, 20)));
       const f = await fingre(page);
       const trykPaaLoko = async () => {
@@ -185,7 +234,7 @@ describe('ét tog på sporet', () => {
   it('ved en ende holder toget og kører tilbage, og viskes sporet under det væk, løftes det af', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
-      await stroeg(page, await ternPaaSiden(page, [[18, 22], [28, 22]]));
+      await byg(page, await ternPaaSiden(page, [[18, 22], [28, 22]]));
       assert.ok(await page.evaluate(() => window.tog.saetTog(23, 22)));
       let vendt = false;
       for (let i = 0; i < 30 && !vendt; i++) {
@@ -212,7 +261,7 @@ describe('ét tog på sporet', () => {
     const { context, page, errors } = await spillet('telefon');
     try {
       await page.evaluate(() => window.tog.zoom(0.6));
-      await stroeg(page, await ternPaaSiden(page, RING));
+      await byg(page, await ternPaaSiden(page, RING));
       assert.equal((await tilstand(page)).spor.length, 24);
       assert.ok(await page.evaluate(() => window.tog.saetTog(23, 25)));
       await page.waitForTimeout(800);

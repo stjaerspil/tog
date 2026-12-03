@@ -108,3 +108,39 @@ body {
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Hammeren over enden af stregen: et tryk på den bygger sporet. Den følger kortet, så den står midt om sit punkt.
+   Kopieret fra age-of-stjaer @ bdaf1cc (.rund.hammer og .ryst). */
+.knap.hammer {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  background: var(--gul);
+  z-index: 2;
+}
+.knap.hammer img {
+  width: 64px;
+  height: 64px;
+}
+/* Stregen kan ikke bygges: hammeren er grå. */
+.knap.hammer.off {
+  background: #d8d8d8;
+}
+.knap.hammer.off img {
+  opacity: 0.55;
+}
+.knap[hidden] {
+  display: none;
+}
+.ryst {
+  animation: ryst 0.35s ease-in-out;
+}
+@keyframes ryst {
+  25% {
+    transform: translateX(-8px);
+  }
+  75% {
+    transform: translateX(8px);
+  }
+}

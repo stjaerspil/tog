@@ -1,6 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fingre, launch, open, screenshot, stroeg } from './helpers.mjs';
+import { byg, fingre, launch, open, screenshot } from './helpers.mjs';
 
 let browser;
 before(async () => (browser = await launch()));
@@ -34,13 +34,14 @@ describe('sporskifter og krydsninger', () => {
     const { context, page, errors } = await spillet('ipad');
     try {
       await page.evaluate(() => window.tog.kig(23, 22));
-      await stroeg(page, await ternPaaSiden(page, [[21, 18], [21, 28]]));
-      // ud mod øst fra (21, 23), og op mod nord: grenen åbner sig mod nord, stammen er syd
-      await stroeg(page, await ternPaaSiden(page, [[21, 23], [25, 23], [25, 19]]));
+      await byg(page, await ternPaaSiden(page, [[21, 18], [21, 28]]));
+      // En ny streg ud mod øst fra midten af sporet, og en streg ned mod syd fra dens ende (et sving).
+      await byg(page, await ternPaaSiden(page, [[21, 23], [25, 23], [25, 27]]));
       let s = await tilstand(page);
       assert.equal(sider(s.spor, 21, 23), 1 | 2 | 4, 'tre forbindelser');
       assert.equal(s.skifter.length, 1);
-      assert.deepEqual(s.skifter[0], { k: 21, r: 23, stamme: 2, gren: 1, modGrenen: false });
+      assert.deepEqual(s.skifter[0], { k: 21, r: 23, stamme: 0, gren: 1, modGrenen: false });
+      assert.equal(sider(s.spor, 25, 23), 4 | 8, 'et sving ved enden af grenen');
       await screenshot(page, 'skifte-ipad-lige-ud');
 
       // Toget kører lige ud mod nord fra stammen.
@@ -60,7 +61,7 @@ describe('sporskifter og krydsninger', () => {
       assert.equal(sider(s.spor, 21, 23), 1 | 2 | 4, 'trykket lagde ikke spor');
 
       // Nu kører toget ud ad grenen, når det kommer fra stammen igen (efter at have vendt ved enden).
-      tog = await spolTil(page, (t) => t.vogne.some((v) => v.x > 24.5 && v.y < 21), 60);
+      tog = await spolTil(page, (t) => t.vogne.some((v) => v.x > 24.5 && v.y > 24.5), 60);
       assert.ok(tog, 'toget kørte ud ad grenen');
       await page.evaluate(() => window.tog.zoom(2));
       await page.evaluate(() => window.tog.kig(22.5, 22));
@@ -86,8 +87,8 @@ describe('sporskifter og krydsninger', () => {
     const { context, page, errors } = await spillet('ipad');
     try {
       await page.evaluate(() => window.tog.kig(23, 23));
-      await stroeg(page, await ternPaaSiden(page, [[23, 18], [23, 28]]));
-      await stroeg(page, await ternPaaSiden(page, [[18, 23], [28, 23]]));
+      await byg(page, await ternPaaSiden(page, [[23, 18], [23, 28]]));
+      await byg(page, await ternPaaSiden(page, [[18, 23], [28, 23]]));
       const s = await tilstand(page);
       assert.equal(sider(s.spor, 23, 23), 15, 'fire forbindelser');
       assert.equal(sider(s.spor, 23, 22), 1 | 4, 'det gamle spor er helt');
@@ -109,7 +110,7 @@ describe('broer og tunneler', () => {
     try {
       // Søen ligger omkring (36, 14).
       await page.evaluate(() => window.tog.kig(36, 14));
-      await stroeg(page, await ternPaaSiden(page, [[30, 14], [42, 14]]));
+      await byg(page, await ternPaaSiden(page, [[30, 14], [42, 14]]));
       const s = await tilstand(page);
       for (let k = 30; k <= 42; k++) assert.ok(sider(s.spor, k, 14), `spor på (${k}, 14)`);
       assert.ok(!(await lyde(page)).includes('forkert'), 'intet nej over vandet');
@@ -127,7 +128,7 @@ describe('broer og tunneler', () => {
     try {
       // Bjergryggen ligger omkring (11, 26).
       await page.evaluate(() => window.tog.kig(11, 26));
-      await stroeg(page, await ternPaaSiden(page, [[4, 26], [18, 26]]));
+      await byg(page, await ternPaaSiden(page, [[4, 26], [18, 26]]));
       const s = await tilstand(page);
       for (let k = 4; k <= 18; k++) assert.ok(sider(s.spor, k, 26), `spor på (${k}, 26)`);
       await screenshot(page, 'tunnel-ipad-spor');
