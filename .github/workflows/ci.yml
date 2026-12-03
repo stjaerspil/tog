@@ -70,7 +70,7 @@ jobs:
           # sundhedstjekket inde i containeren (som Docker og Coolify kører det)
           docker exec tog wget -q -O /dev/null http://127.0.0.1:8080/healthz
           curl -fsS http://127.0.0.1:8080/ | grep -q "<title>Tog"
-          curl -fsS http://127.0.0.1:8080/shared/stjaer-ui.js >/dev/null
+          curl -fsS http://127.0.0.1:8080/shared/stjaer-lyd.js >/dev/null
 
       - name: Containerens log
         if: always()

@@ -60,12 +60,13 @@ describe('kortet på iPad med fingre', () => {
     }
   });
 
-  it('kortet følger fingeren, også når den glider op over topbjælken', async () => {
+  it('kortet følger fingeren, også når den glider op under den fælles top', async () => {
     const { context, page, midt, box, errors } = await kort('ipad');
     try {
       const f = await fingre(page);
       const før = await status(page);
-      await f.bevaeg([[midt[0], box.y + 100]], [[midt[0], box.y - 30]]);
+      // Toppen ligger oven på kortet, og kun dens to knapper fanger tryk: midt i toppen er det stadig kortet.
+      await f.bevaeg([[midt[0], box.y + 135]], [[midt[0], box.y + 5]]);
       const efter = await status(page);
       assert.ok(Math.abs(efter.y - før.y - 130) < 3, `kortet fulgte med hele vejen: ${efter.y - før.y}`);
       assert.deepEqual(errors, []);

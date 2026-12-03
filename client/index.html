@@ -7,16 +7,15 @@
     <title>Tog · Stjær Spillet</title>
     <!-- Content-Security-Policy sættes af værten (src/Tog.Web/SecurityHeaders.cs). -->
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <!-- Fælles udseende og topbjælke: kopieret 1:1 fra stjaerspil/mini-games/shared. Ret dem dér, ikke her. -->
+    <!-- Fælles udseende og lyd: kopieret 1:1 fra stjaerspil/mini-games/shared. Ret dem dér, ikke her.
+         Den fælles top (tilbage-pil og burgermenu) hentes af src/portal.ts fra ../shared/ på portalens domæne. -->
     <link rel="stylesheet" href="shared/stjaer-ui.css" />
   </head>
   <body>
-    <header class="sj-top" id="top"></header>
     <main class="stage">
       <div id="game" data-testid="game"></div>
     </main>
     <script src="shared/stjaer-lyd.js"></script>
-    <script src="shared/stjaer-ui.js"></script>
     <script type="module" src="src/main.ts"></script>
   </body>
 </html>
