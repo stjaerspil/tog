@@ -60,6 +60,8 @@ export class SporLag {
   private readonly pile: Phaser.GameObjects.Graphics;
   /** Håndtag og tunnelåbninger, der står op og har hver sin dybde. */
   private ting: Phaser.GameObjects.GameObject[] = [];
+  /** Spøgelsessporet: grønne og røde felter under en streg, der endnu ikke er bygget. */
+  private readonly spoegelse: Phaser.GameObjects.Graphics;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -67,6 +69,28 @@ export class SporLag {
   ) {
     this.lag = scene.add.blitter(0, 0, 'ark').setDepth(SPOR_DYBDE);
     this.pile = scene.add.graphics().setScale(SKALA).setDepth(SPOR_DYBDE + 0.5);
+    this.spoegelse = scene.add.graphics().setScale(SKALA).setDepth(SPOR_DYBDE - 0.5);
+  }
+
+  /**
+   * Stregen, der venter på hammeren: et grønt felt under hvert tern, der kan bygges, og et rødt, hvor stregen
+   * er stoppet. Uden tern er der intet spøgelsesspor.
+   */
+  forslag(tern: readonly (readonly [number, number])[], ok: number): void {
+    const g = this.spoegelse;
+    g.clear();
+    tern.forEach(([k, r], i) => {
+      const gul = i < ok;
+      const hj = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([dx, dy]) => iso(k + dx * 0.92, r + dy * 0.92));
+      g.fillStyle(gul ? 0x7bd389 : 0xe63946, gul ? 0.55 : 0.6);
+      g.beginPath();
+      g.moveTo(hj[0].x, hj[0].y);
+      for (const p of hj.slice(1)) g.lineTo(p.x, p.y);
+      g.closePath();
+      g.fillPath();
+      g.lineStyle(2, gul ? 0xffffff : 0x8a1c24, 0.9);
+      g.strokePath();
+    });
   }
 
   private slags(k: number, r: number) {
@@ -74,7 +98,8 @@ export class SporLag {
   }
 
   /** Læg alle stykkerne igen (kun når sporet eller et sporskifte er ændret). */
-  tegn(spor: Spor): void {
+  tegn(spor: Spor, spoegelse: readonly (readonly [number, number])[] = []): void {
+    const lys = new Set(spoegelse.map(([k, r]) => k * 1000 + r));
     this.lag.clear();
     this.pile.clear();
     for (const t of this.ting) t.destroy();
@@ -94,7 +119,9 @@ export class SporLag {
         const f = RAMMER.get(navn);
         if (!f) continue;
         const p = tileToScreen(k, r);
-        this.lag.create(Math.round(p.x * SKALA - f.ax), Math.round(p.y * SKALA - f.ay), f.navn);
+        const bob = this.lag.create(Math.round(p.x * SKALA - f.ax), Math.round(p.y * SKALA - f.ay), f.navn);
+        // Spøgelsessporet (ikke bygget endnu) er halvt gennemsigtigt.
+        if (lys.has(k * 1000 + r)) bob.setAlpha(0.6);
         if (sk) this.skifte(spor, k, r);
       }
     }
@@ -168,6 +195,7 @@ export class SporLag {
   fjern(): void {
     this.lag.destroy();
     this.pile.destroy();
+    this.spoegelse.destroy();
     for (const t of this.ting) t.destroy();
     this.ting = [];
   }

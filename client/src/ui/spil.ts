@@ -1,7 +1,8 @@
 /**
  * Spillet: tegn spor med fingeren, visk ud, og sæt ét tog på sporet.
  *
- * - Spor-knappen: én finger tegner spor, hvor den går. To fingre flytter og zoomer kortet, også mens der tegnes.
+ * - Spor-knappen: én finger trækker en lige streg (vandret eller lodret), og hammeren bygger den. Uden hammeren
+ *   forsvinder stregen. Sving og sporskifter kommer af en ny streg fra et spor. To fingre flytter og zoomer kortet.
  * - Viskelæderet: én finger fjerner spor, hvor den går.
  * - Tog-knappen: et tryk på sporet sætter toget dér (der er ét tog). Én finger flytter kortet.
  * - Et tryk på toget får det til at fløjte og stoppe, og et tryk mere får det til at køre igen.
@@ -13,11 +14,12 @@
  * Kun knapper og tryk (click virker med både finger og mus). Ingen tekst, hover, højreklik eller tastatur.
  */
 import { load, save, storageKey, type KeyValueStore } from '../core/profil';
-import { Spor, SporTraek, ternPaaVejen, type Skridt } from '../core/spor';
+import { ens, Spor, ternPaaVejen, type Tern } from '../core/spor';
+import { kanBygges, sporLinje, type SporLinje } from '../core/sporLinje';
 import { kanLigge, kanSkifte } from '../core/sporTerraen';
 import { punkt, Tog } from '../core/tog';
 import type { KortScene, Tegner } from '../render/KortScene';
-import { screenToTile, screenToTileF, tileToScreen } from '../render/iso';
+import { screenToTile, screenToTileF, TILE_H, tileToScreen } from '../render/iso';
 import { haandtag, SporLag, TogLag } from '../render/SporLag';
 import { lydspiller } from './lydspiller';
 
@@ -52,7 +54,14 @@ export class Spil {
   spor: Spor;
   tog: Tog | null = null;
   vaerktoej: Vaerktoej | null = 'spor';
-  private traek: SporTraek | null = null;
+  /** Stregen, der tegnes eller venter på hammeren. */
+  private linje: SporLinje | null = null;
+  /** Ternet, stregen startede i, mens fingeren er nede. */
+  private linjeStart: Tern | null = null;
+  /** Stregen, der ventede på hammeren, da fingeren kom ned. */
+  private ventende: SporLinje | null = null;
+  private fingerNede = false;
+  private readonly hammer: HTMLButtonElement;
   /** Sporet, mens viskelæderet er i gang (et knib fortryder det). */
   private visket: Spor | null = null;
   /** Hvor fingeren var sidst, i ternenes tal. */
@@ -97,7 +106,10 @@ export class Spil {
       this.knapper.set(navn, b);
       bund.append(b);
     }
-    this.rod.append(bund);
+    this.hammer = knap('hammer', 'byg', () => this.byg());
+    this.hammer.classList.add('hammer');
+    this.hammer.hidden = true;
+    this.rod.append(bund, this.hammer);
     forælder.append(this.rod);
 
     scene.events.on('update', this.opdater);
@@ -115,6 +127,7 @@ export class Spil {
     this.vaerktoej = v;
     for (const [navn, b] of this.knapper) b.classList.toggle('on', navn === v);
     if (medLyd) lydspiller.spil('tryk');
+    this.glemLinje();
     this.scene.saetTegner(v === 'spor' ? this.sporTegner() : v === 'visk' ? this.viskTegner() : null);
   }
 
@@ -124,64 +137,127 @@ export class Spil {
     return { x: t.col, y: t.row };
   }
 
+  /**
+   * Spor-knappen: fingeren lægger en lige streg fra trykpunktet (core/sporLinje.ts). Slippes den, venter stregen på
+   * hammeren. Rører fingeren kortet igen, eller vælges en anden knap, forsvinder den.
+   */
   private sporTegner(): Tegner {
+    const vis = () => {
+      const l = this.linje;
+      this.sporLag.tegn(l && kanBygges(l) ? l.spor : this.spor, l ? l.tern.slice(0, l.ok) : []);
+      this.sporLag.forslag(l?.tern ?? [], l?.ok ?? 0);
+    };
     return {
       ned: (wx, wy) => {
         const p = this.tern(wx, wy);
-        this.sidst = p;
+        this.fingerNede = true;
         this.sagdeNej = false;
-        this.traek = new SporTraek(this.spor, this.kanLigge, this.kanSkifte);
-        if (!this.traek.start(Math.round(p.x), Math.round(p.y))) {
-          this.traek = null;
-          this.nej();
-        }
+        this.linjeStart = [Math.round(p.x), Math.round(p.y)];
+        // Den gamle streg bliver, til fingeren trækker en ny (bliver det et knib, venter den stadig på hammeren).
+        this.ventende = this.linje;
       },
       flyt: (wx, wy) => {
-        const p = this.tern(wx, wy);
-        const fra = this.sidst ?? p;
-        this.sidst = p;
-        let vej = ternPaaVejen(fra, p);
-        if (!this.traek) {
-          // Startede fingeren på vand eller skov, begynder sporet, når den kommer ind på græsset.
-          const i = vej.findIndex(([k, r]) => this.kanLigge(k, r));
-          if (i < 0) return;
-          this.traek = new SporTraek(this.spor, this.kanLigge, this.kanSkifte);
-          this.traek.start(vej[i][0], vej[i][1]);
-          vej = vej.slice(i + 1);
-        }
-        let aendret = false;
-        for (const [k, r] of vej) {
-          const s: Skridt = this.traek.til(k, r);
-          if (s === 'nej') {
-            this.nej();
-            break;
-          }
-          if (s === 'spor') lydspiller.spil('klik');
-          if (s === 'rundt') lydspiller.spil('rundt');
-          if (s !== 'intet') aendret = true;
-        }
-        if (aendret) this.sporLag.tegn(this.traek.spor);
-      },
-      op: (wx, wy) => {
-        const t = this.traek;
-        this.traek = null;
-        this.sidst = null;
-        if (!t || t.sti.length < 2) {
-          // Et tryk uden træk: rammer det toget, fløjter det. Ellers skifter et sporskifte vej.
-          if (!this.trykPaaToget(wx, wy)) this.trykPaaSkifte(wx, wy);
-          this.sporLag.tegn(this.spor);
+        const a = this.linjeStart;
+        if (!a) return;
+        const forrige = this.linje;
+        const foer = forrige === this.ventende ? null : forrige;
+        const l = sporLinje(this.spor, a, this.tern(wx, wy), this.kanLigge, this.kanSkifte);
+        this.linje = l.tern.length > 1 ? l : this.ventende;
+        if (this.linje === this.ventende) {
+          if (forrige !== this.ventende) vis();
           return;
         }
-        this.nytSpor(t.slut());
-        lydspiller.spil('plop');
+        if (foer?.tern.length === l.tern.length && foer.ok === l.ok && ens(foer.tern.at(-1)!, l.tern.at(-1)!)) return;
+        if (l.ok < l.tern.length) this.nej();
+        else if (l.tern.length > (foer?.tern.length ?? 1)) lydspiller.spil('klik');
+        vis();
+      },
+      op: (wx, wy) => {
+        this.fingerNede = false;
+        this.linjeStart = null;
+        if (this.linje === this.ventende) {
+          // Et tryk uden træk: stregen, der ventede, forsvinder. Rammer trykket toget, fløjter det, ellers skifter et
+          // sporskifte vej.
+          this.linje = null;
+          if (!this.trykPaaToget(wx, wy)) this.trykPaaSkifte(wx, wy);
+          vis();
+        }
+        this.ventende = null;
       },
       annuller: () => {
-        this.traek = null;
-        this.sidst = null;
-        this.sporLag.tegn(this.spor);
+        // Et knib flytter kortet: stregen, der ventede, bliver.
+        this.fingerNede = false;
+        this.linjeStart = null;
+        this.linje = this.ventende;
+        this.ventende = null;
+        vis();
       },
       kantGlid: () => true,
     };
+  }
+
+  /** Spøgelsessporet forsvinder uden at blive bygget. */
+  private glemLinje(): void {
+    this.fingerNede = false;
+    this.linjeStart = null;
+    const fandtes = !!this.linje;
+    this.linje = null;
+    this.ventende = null;
+    this.hammer.hidden = true;
+    if (fandtes) {
+      this.sporLag.tegn(this.spor);
+      this.sporLag.forslag([], 0);
+    }
+  }
+
+  /** Hammeren er trykket: byg stregen, der venter. */
+  byg(): void {
+    const l = this.linje;
+    if (!l || this.fingerNede) return;
+    if (!kanBygges(l)) {
+      lydspiller.spil('forkert');
+      this.hammer.classList.remove('ryst');
+      void this.hammer.offsetWidth;
+      this.hammer.classList.add('ryst');
+      return;
+    }
+    this.linje = null;
+    this.sporLag.forslag([], 0);
+    this.hammer.hidden = true;
+    this.nytSpor(l.spor);
+    lydspiller.spil('plop');
+  }
+
+  /** Stregen, der venter på hammeren (til browsertestene). */
+  linjeNu(): { tern: [number, number][]; ok: number } | null {
+    const l = this.linje;
+    return l ? { tern: l.tern.map(([k, r]) => [k, r]), ok: l.ok } : null;
+  }
+
+  /** Hvor hammeren står (CSS-pixel), og om stregen kan bygges. Ingen hammer, mens en finger er på kortet. */
+  hammerNu(): { x: number; y: number; ok: boolean } | null {
+    const l = this.linje;
+    if (!l || this.fingerNede || this.scene.kortFingre > 0) return null;
+    const [k, r] = l.tern[Math.max(0, Math.min(l.ok, l.tern.length) - 1)];
+    const p = tileToScreen(k, r);
+    // Over enden af stregen, så fingeren ikke dækker den.
+    return { ...this.scene.tilSide(p.x, p.y - TILE_H * 2.2), ok: kanBygges(l) };
+  }
+
+  /** Flyt hammeren med kortet (hvert billede). Uden for skærmen er der ingen hammer. */
+  private flytHammer(): void {
+    const p = this.hammerNu();
+    const b = this.rod.clientWidth;
+    const h = this.rod.clientHeight;
+    const synlig = !!p && p.x >= 0 && p.x <= b && p.y >= -40 && p.y <= h + 40;
+    this.hammer.hidden = !synlig;
+    if (!p || !synlig) return;
+    // Fri af toppen og værktøjerne forneden.
+    const x = Math.min(Math.max(p.x, 60), b - 60);
+    const y = Math.min(Math.max(p.y, 110), h - 150);
+    this.hammer.style.left = `${Math.round(x)}px`;
+    this.hammer.style.top = `${Math.round(y)}px`;
+    this.hammer.classList.toggle('off', !p.ok);
   }
 
   private viskTegner(): Tegner {
@@ -327,6 +403,7 @@ export class Spil {
   tik(dt: number): void {
     this.tog?.opdater(this.spor, Math.min(dt, 0.1));
     this.togLag.tegn(this.spor, this.tog, this.iTunnel);
+    this.flytHammer();
   }
 
   /** Til browsertestene: sæt toget på et tern. */

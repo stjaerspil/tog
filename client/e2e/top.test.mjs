@@ -37,7 +37,7 @@ for (const size of ['ipad', 'telefon']) {
         assert.ok(kort.y === 0 && Math.abs(kort.height - skaerm.height) <= 1, `kortet fylder skærmen: ${JSON.stringify(kort)}`);
         // Toppen dækker ikke spillets egne knapper.
         const top = await page.locator('.st-top [data-testid="menu"]').boundingBox();
-        for (const k of await page.locator('[data-knap]').all()) {
+        for (const k of await page.locator('[data-knap]:visible').all()) {
           const b = await k.boundingBox();
           assert.ok(b.y > top.y + top.height || b.x + b.width < top.x, 'spillets knapper ligger fri af menuen');
         }

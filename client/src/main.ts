@@ -145,6 +145,8 @@ declare global {
         vaerktoej: string | null;
         /** Holder tiden stille (burgermenuen er åben)? */
         pause: boolean;
+        /** Stregen, der venter på hammeren: ternene og hvor mange af dem, der kan bygges. */
+        linje: { tern: [number, number][]; ok: number } | null;
         spor: [number, number, number][];
         tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
         /** Sporskifterne: tern, stamme, gren, og om skiftet står mod grenen. */
@@ -178,6 +180,7 @@ window.tog = {
     return {
       vaerktoej: spil.vaerktoej,
       pause: spil.pause,
+      linje: spil.linjeNu(),
       spor: s.gem().tern,
       tog: t
         ? {

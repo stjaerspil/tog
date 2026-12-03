@@ -136,3 +136,15 @@ export async function stroeg(page, punkter, pxPrRyk = 40) {
   await send('touchEnd', null);
   await page.waitForTimeout(100);
 }
+
+/**
+ * Læg spor som rigtige streger: hvert stykke mellem to punkter (CSS-pixel på siden) er én streg med fingeren, og
+ * hammeren bygger den. Næste streg starter, hvor den forrige sluttede, så et hjørne bliver et sving.
+ */
+export async function byg(page, punkter) {
+  const f = await fingre(page);
+  for (let i = 1; i < punkter.length; i++) {
+    await stroeg(page, [punkter[i - 1], punkter[i]]);
+    await trykPaaKnap(page, f, 'hammer');
+  }
+}
