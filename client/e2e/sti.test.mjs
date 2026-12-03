@@ -80,4 +80,56 @@ describe('spillet under /spil/tog/ på portalens domæne', () => {
       await context.close();
     }
   });
+
+  /**
+   * Live fjerner Coolify /spil/tog, før værten ser adressen, så /spil/tog uden skråstreg giver siden med 200 (ingen
+   * omdirigering fra værten). Her svarer testen på samme måde. Før gav det 404 på ./assets (= /spil/assets/).
+   */
+  async function somLive(context) {
+    await context.route((u) => u.origin === new URL(BASE_URL).origin && u.pathname === STI.slice(0, -1), async (r) => {
+      const svar = await r.fetch({ url: BASE_URL + STI, maxRedirects: 0 });
+      await r.fulfill({ response: svar });
+    });
+  }
+
+  it('/spil/tog uden skråstreg (som live) sendes til /spil/tog/ uden fejl', async () => {
+    const fejlet = [];
+    const { context, page, errors } = await open(browser, 'ipad', STI.slice(0, -1) + '?x=1', async (c) => {
+      await somLive(c);
+      c.on('response', (r) => r.url().startsWith(BASE_URL) && r.status() >= 400 && fejlet.push(`${r.status()} ${r.url()}`));
+    });
+    try {
+      await page.waitForURL((u) => u.pathname === STI, { timeout: 15000 });
+      assert.equal(new URL(page.url()).search, '?x=1', 'søgningen følger med');
+      await page.waitForSelector('body[data-spil="1"]', { timeout: 30000 });
+      assert.deepEqual(fejlet, []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('/spil/tog uden skråstreg virker også uden omdirigeringen: alle filer har absolutte stier', async () => {
+    const fejlet = [];
+    const hentet = [];
+    const { context, page, errors } = await open(browser, 'ipad', STI.slice(0, -1), async (c) => {
+      await somLive(c);
+      await c.route((u) => u.pathname === STI + 'sti.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
+      c.on('request', (r) => r.url().startsWith(BASE_URL) && hentet.push(new URL(r.url()).pathname));
+      c.on('response', (r) => r.url().startsWith(BASE_URL) && r.status() >= 400 && fejlet.push(`${r.status()} ${r.url()}`));
+    });
+    try {
+      await page.waitForSelector('body[data-spil="1"]', { timeout: 30000 });
+      await page.waitForSelector('.st-top[data-klar]', { timeout: 15000 });
+      await page.waitForLoadState('load');
+      assert.equal(new URL(page.url()).pathname, STI.slice(0, -1), 'siden blev på adressen uden skråstreg');
+      assert.deepEqual(fejlet, [], 'ingen 404');
+      assert.deepEqual(hentet.filter((p) => p.startsWith('/spil/assets/') || p.startsWith('/spil/ikoner/')), []);
+      assert.ok(hentet.includes('/spil/shared/stjaer-top.js'), 'den fælles top hentes fra /spil/shared/');
+      await screenshot(page, 'sti-uden-skraastreg-ipad');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
 });
