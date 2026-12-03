@@ -2,6 +2,7 @@
 import { chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Adressen på en kørende vært (docker run -p 8080:8080 ...). */
 export const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:8080';
@@ -28,6 +29,12 @@ export async function open(browser, size, sti = '/?kort=proeve', foer = async ()
   // venter på portalens script), og testene ikke afhænger af, om portalen kan nås fra CI.
   // Portalen ligger på samme domæne som spillet og hentes med sti fra roden (/sdk/stjaer.js, /api/v1/...).
   await context.route((u) => u.origin === new URL(BASE_URL).origin && /^\/(sdk|api)\//.test(u.pathname), (r) => r.abort());
+  // Under /spil/tog/ hentes den fælles top fra /spil/shared/ (mini-games på portalens domæne). Her svarer spillets egen kopi.
+  await context.route((u) => u.origin === new URL(BASE_URL).origin && u.pathname.startsWith('/spil/shared/'), (r) => {
+    const fil = new URL(r.request().url()).pathname.slice('/spil/shared/'.length);
+    if (!/^stjaer-[a-z]+\.(js|css)$/.test(fil)) return r.fulfill({ status: 404, body: '' });
+    return r.fulfill({ path: fileURLToPath(new URL(`../public/shared/${fil}`, import.meta.url)) });
+  });
   // En test kan lytte med på det, siden henter, før den åbnes.
   await foer(context);
   const page = await context.newPage();

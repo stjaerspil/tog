@@ -67,7 +67,9 @@ export class Spil {
   private readonly kanSkifte: (k: number, r: number) => boolean;
   private readonly iTunnel: (k: number, r: number) => boolean;
   private readonly lagerNoegle: string;
-  private readonly opdater = (_t: number, delta: number) => this.tik(delta / 1000);
+  /** Tiden står stille (burgermenuen er åben). Toget tegnes stadig. */
+  pause = false;
+  private readonly opdater = (_t: number, delta: number) => this.tik(this.pause ? 0 : delta / 1000);
   private readonly tryk = (wx: number, wy: number) => this.trykPaaKortet(wx, wy);
 
   constructor(

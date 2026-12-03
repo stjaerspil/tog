@@ -8,7 +8,7 @@ import { BASE_URL, launch, open, screenshot } from './helpers.mjs';
  * Værten startes med PathBase=/spil/tog. Portalen findes ikke i testen, så dens kald afvises.
  */
 const STI = '/spil/tog/';
-const PORTALEN = /^\/(sdk\/stjaer\.js$|api\/v1\/)/;
+const PORTALEN = /^\/(sdk\/stjaer\.js$|api\/v1\/|spil\/shared\/stjaer-top\.(js|css)$)/;
 
 let browser;
 before(async () => (browser = await launch()));
@@ -27,7 +27,7 @@ async function aabn(size, sti) {
       else if (/^https?:/.test(r.url())) fremmed.push(r.url());
     });
     context.on('response', (r) => egen(r) && r.status() >= 400 && fejlet.push(`${r.status()} ${r.url()}`));
-    context.on('requestfailed', (r) => egen(r) && !PORTALEN.test(sti_(r)) && fejlet.push(`fejl ${r.url()}`));
+    context.on('requestfailed', (r) => egen(r) && !/^\/(sdk|api)\//.test(sti_(r)) && fejlet.push(`fejl ${r.url()}`));
   });
   await s.page.waitForSelector('body[data-spil="1"]', { timeout: 30000 });
   await s.page.waitForLoadState('load');
@@ -46,12 +46,15 @@ describe('spillet under /spil/tog/ på portalens domæne', () => {
       assert.deepEqual(fejlet, [], 'intet fejler');
       assert.deepEqual(fremmed, [], 'intet hentes fra andre domæner eller subdomæner');
       assert.deepEqual(hentet.filter((p) => !p.startsWith(STI) && !PORTALEN.test(p)), [], 'egne filer hentes under stien, kun portalen fra roden');
-      for (const fil of ['shared/stjaer-ui.js', 'shared/stjaer-lyd.js', 'shared/stjaer-ui.css', 'ikoner/ico-spor.svg']) {
+      for (const fil of ['shared/stjaer-lyd.js', 'shared/stjaer-ui.css', 'ikoner/ico-spor.svg']) {
         assert.ok(hentet.includes(STI + fil), `${fil} hentes under stien`);
       }
       assert.ok(hentet.some((p) => p.startsWith(STI + 'assets/')), 'spillets kode hentes under stien');
       assert.ok(hentet.includes('/sdk/stjaer.js'), 'portalens hjælper hentes fra roden');
-      assert.equal(await page.locator('#top [data-testid="home"]').getAttribute('href'), '/', 'hjem går til kortet på samme domæne');
+      // Den fælles top hentes fra /spil/shared/ på portalens domæne.
+      assert.ok(hentet.includes('/spil/shared/stjaer-top.js') && hentet.includes('/spil/shared/stjaer-top.css'), 'den fælles top hentes fra /spil/shared/');
+      await page.waitForSelector('.st-top[data-klar]', { timeout: 15000 });
+      assert.equal(await page.locator('.st-top [data-testid="home"]').getAttribute('href'), '/', 'tilbage går til kortet på samme domæne');
 
       // Intet eget manifest og ingen service worker: portalens gælder hele domænet.
       assert.equal(await page.locator('link[rel="manifest"]').count(), 0);

@@ -1,0 +1,41 @@
+/* Stjær Spillet: den fælles top i alle spil (tilbage-pil + burgermenu). Hører sammen med stjaer-top.js.
+   Alt hedder .st-..., og filen rører ikke ved body, så spil i egne repoer kan hente den uden at få andet med. */
+.st-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; color: #1d3557;
+    font-family: ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.st-top [hidden] { display: none !important; }
+/* Uden eget element ligger toppen fast oven på spillet. Kun knapperne fanger tryk. */
+.st-fast { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; pointer-events: none;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px)) 0 calc(8px + env(safe-area-inset-left, 0px)); }
+.st-fast > * { pointer-events: auto; }
+
+.st-knap { position: relative; z-index: 2; box-sizing: border-box; display: grid; place-items: center; flex: none; width: 60px; height: 60px;
+    border: 4px solid #fff; border-radius: 50%; background: #fff; color: #1d3557; cursor: pointer; list-style: none; text-decoration: none;
+    box-shadow: 0 4px 0 rgba(29, 53, 87, .28), 0 6px 14px rgba(0, 0, 0, .16); transition: transform .08s; }
+.st-knap::-webkit-details-marker { display: none; }
+.st-knap:active { transform: translateY(3px) scale(.96); box-shadow: 0 1px 0 rgba(29, 53, 87, .28); }
+.st-knap:focus-visible { outline: 4px dashed #1d3557; outline-offset: 3px; }
+.st-streg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.st-maerke { position: absolute; left: -12px; bottom: -12px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); font-size: 1.2rem; line-height: 1; }
+
+.st-menu { position: relative; margin-left: auto; }
+.st-menu[open] { z-index: 1000; }
+.st-menu > summary { margin-left: auto; }
+.st-bag { position: fixed; inset: 0; z-index: 1; background: rgba(29, 53, 87, .25); }
+.st-panel { position: absolute; top: 100%; right: 0; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; gap: .25rem;
+    width: min(18rem, calc(100vw - 16px)); max-height: calc(100vh - 92px); max-height: calc(100dvh - 92px); overflow-y: auto;
+    margin-top: .5rem; padding: .5rem; border-radius: 1.5rem; background: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); text-align: left; }
+.st-gruppe { display: flex; flex-direction: column; gap: .25rem; }
+.st-egne { padding-top: .25rem; border-top: 2px solid #eef1f5; }
+.st-hvem { display: flex; align-items: center; gap: .75rem; padding: .35rem .75rem .6rem; margin-bottom: .25rem; border-bottom: 2px solid #eef1f5; }
+.st-avatar { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: #f1ead6; font-size: 2rem; line-height: 1; }
+.st-navn { min-width: 0; font-size: 1.35rem; font-weight: 700; overflow-wrap: anywhere; }
+.st-punkt { box-sizing: border-box; display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 60px; padding: .5rem .75rem; border: 0; border-radius: 1rem;
+    background: none; color: #1d3557; font-family: inherit; font-size: 1.3rem; font-weight: 700; line-height: 1.2; text-align: left; text-decoration: none; cursor: pointer; }
+.st-punkt:hover, .st-punkt:active { background: #eef6fb; }
+.st-punkt:focus-visible { outline: 4px solid #1d3557; outline-offset: -4px; }
+.st-punkt[aria-pressed="false"] .st-ikon { background: #e4e7ec; }
+.st-ikon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: #f1ead6; font-size: 1.6rem; line-height: 1; }
+
+@media (prefers-reduced-motion: reduce) { .st-knap { transition: none; } }

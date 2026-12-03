@@ -4,7 +4,7 @@
  */
 import Phaser from 'phaser';
 import './style.css';
-import { startTopBar } from './portal';
+import { startTop } from './portal';
 import { KortScene, type KortStatus } from './render/KortScene';
 import { alleVektorer, hentBilleder } from './render/billedark';
 import { SKALA } from './render/tegninger';
@@ -22,12 +22,21 @@ for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', '
 // Ingen berøring må rulle eller skubbe siden.
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
+/** Er burgermenuen åben? */
+let menuAaben = false;
+
 /** Hvem spiller? Sporet gemmes pr. profil. Uden svar fra portalen spilles der som gæst. */
-const migKlar = startTopBar(document.getElementById('top')!).then((mig) => {
+const migKlar = startTop().then((mig) => {
   document.body.dataset.player = mig.player?.id ?? '';
   // Svarede portalen først efter ventetiden, startes spillet igen med profilens eget spor.
   if (spil && spil.spiller !== (mig.player?.id ?? null)) startSpil();
 });
+// Toget holder stille, mens burgermenuen er åben.
+window.addEventListener('stjaer:menu', (e) => {
+  menuAaben = !!(e as CustomEvent<{ aaben?: boolean }>).detail?.aaben;
+  if (spil) spil.pause = menuAaben;
+});
+
 /** Vent højst et par sekunder på portalen, så sporet hentes fra den rigtige profil. */
 const venterPaaMig = () => Promise.race([migKlar, new Promise<void>((ok) => window.setTimeout(ok, 4000))]);
 
@@ -112,6 +121,7 @@ function startSpil(): void {
   spil?.luk();
   spil = new Spil(scene(), document.querySelector<HTMLElement>('.stage')!, lager, document.body.dataset.player || null);
   if (vaerktoej !== undefined) spil.vaelg(vaerktoej, false);
+  spil.pause = menuAaben;
   document.body.dataset.spil = '1';
 }
 
@@ -133,6 +143,8 @@ declare global {
       /** Sporet som [kol, raek, sider] og toget, eller null før spillet er i gang. */
       spil: () => {
         vaerktoej: string | null;
+        /** Holder tiden stille (burgermenuen er åben)? */
+        pause: boolean;
         spor: [number, number, number][];
         tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
         /** Sporskifterne: tern, stamme, gren, og om skiftet står mod grenen. */
@@ -165,6 +177,7 @@ window.tog = {
     const t = spil.tog;
     return {
       vaerktoej: spil.vaerktoej,
+      pause: spil.pause,
       spor: s.gem().tern,
       tog: t
         ? {
