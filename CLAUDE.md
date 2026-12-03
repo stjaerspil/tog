@@ -1,7 +1,8 @@
 # Tog: regler for arbejdet
 
 - Spillet ligger på `https://stjaerspillet.dk/spil/tog/`. Følg de fælles regler i stjaerspil/mini-games `docs/spil-regler.md`
-  (relative stier, portalen fra roden, lagernøgler `stjaer:tog:...`, intet manifest). De går forud for `docs/portal-api.md`.
+  (portalen fra roden, lagernøgler `stjaer:tog:...`, intet manifest). De går forud for `docs/portal-api.md`.
+  Undtagelse (Martin 3/12-2026): Vite bygger med `base: '/spil/tog/'`, så `/spil/tog` uden skråstreg også virker, og `public/sti.js` sender den videre til `/spil/tog/`.
 - Læs [docs/plan.md](docs/plan.md) (afsnit 12 går forud for resten) og [docs/portal-api.md](docs/portal-api.md).
 - Svar og skriv på dansk. Kode, tests og kommentarer på dansk, som i stjaerspil/age-of-stjaer.
 - Små PR'er. Hver PR: acceptkrav først, tests, browsertest med skærmbilleder, licenstjek, review, merge, tjek live.
