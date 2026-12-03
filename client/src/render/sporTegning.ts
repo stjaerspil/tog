@@ -195,3 +195,6 @@ export function tegnTunnel(side: Side): (c: CanvasRenderingContext2D) => void {
     flade(c, bue(0.3, 13, 24), HUL, 2);
   };
 }
+
+/** Siderne nord og vest vender væk fra kameraet: en tunnelåbning dér ses bagfra, bag bjerget. */
+export const bagside = (side: Side): boolean => side === 0 || side === 3;

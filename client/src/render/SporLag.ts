@@ -15,6 +15,7 @@ import { sporslags } from '../core/sporTerraen';
 import { punkt, type Tog } from '../core/tog';
 import { tileToScreen } from './iso';
 import { RAMMER, SKALA } from './tegninger';
+import { bagside } from './sporTegning';
 import { pyntDybde, vognDybde } from './dybde';
 
 const INK = 0x2b2420;
@@ -111,7 +112,11 @@ export class SporLag {
         const slags = this.slags(k, r);
         if (slags === 'tunnel') {
           // Inde i bjerget: kun en åbning, hvor sporet går ud af bjerget.
-          for (const s of spor.sider(k, r)) if (this.slags(k + DK[s], r + DR[s]) !== 'tunnel') this.billede(`tunnel-${s}`, k, r, pyntDybde(k, r) + 0.1);
+          for (const s of spor.sider(k, r)) {
+            if (this.slags(k + DK[s], r + DR[s]) === 'tunnel') continue;
+            // En åbning, der vender væk fra os, ses ikke: sporet forsvinder bag bjergets skråning, som i virkeligheden.
+            this.billede(bagside(s) ? `tunnel-fjeld-${s}` : `tunnel-${s}`, k, r, pyntDybde(k, r) + 0.1);
+          }
           continue;
         }
         const sk = spor.skifte(k, r);
