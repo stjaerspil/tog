@@ -5,6 +5,11 @@
  * Ingen Phaser og intet DOM her: core/ skal kunne testes uden browser.
  */
 export const GAME = 'tog';
+/**
+ * Alle spil ligger på samme domæne og deler localStorage, så alle nøgler begynder med "stjaer:<spil>:"
+ * (docs/spil-regler.md i stjaerspil/mini-games).
+ */
+export const PRAEFIKS = `stjaer:${GAME}`;
 export const GUEST = 'gaest';
 
 /** Den del af localStorage, vi bruger. Gør det nemt at teste med et kort i hukommelsen. */
@@ -16,11 +21,11 @@ export interface KeyValueStore {
 
 const NAME = /^[a-z0-9-]{1,32}$/;
 
-/** Nøglen for én ting om én spiller, fx "tog:<profil-id>:fremskridt". Uden login bruges "gaest". */
+/** Nøglen for én ting om én spiller, fx "stjaer:tog:<profil-id>:fremskridt". Uden login bruges "gaest". */
 export function storageKey(playerId: string | null | undefined, name: string): string {
   if (!NAME.test(name)) throw new Error(`Ugyldigt navn på gemt data: "${name}"`);
   const id = playerId && /^[0-9a-f-]{1,64}$/i.test(playerId) ? playerId.toLowerCase() : GUEST;
-  return `${GAME}:${id}:${name}`;
+  return `${PRAEFIKS}:${id}:${name}`;
 }
 
 /** Læs JSON. Mangler værdien, eller er den ødelagt, fås standardværdien, så spillet aldrig går i stå. */
@@ -57,7 +62,7 @@ export function memoryStore(): KeyValueStore {
 export function browserStore(): KeyValueStore {
   try {
     const s = globalThis.localStorage;
-    const probe = `${GAME}:probe`;
+    const probe = `${PRAEFIKS}:probe`;
     s.setItem(probe, '1');
     s.removeItem(probe);
     return s;
