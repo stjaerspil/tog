@@ -15,7 +15,10 @@ async function spillet(size) {
 
 const tilstand = (page) => page.evaluate(() => window.tog.spil());
 const ternPaaSiden = (page, sti) => page.evaluate((sti) => sti.map(([k, r]) => window.tog.tern(k, r)).map((p) => [p.x, p.y]), sti);
-const sider = (spor, k, r) => (spor.find((t) => t[0] === k && t[1] === r)?.[2] ?? 0) & 15;
+/** Ternets forbindelser som bits (stammen og stillingen er ikke med). */
+const sider = (spor, k, r) => (spor.find((t) => t[0] === k && t[1] === r)?.[2] ?? 0) & 0xff;
+/** Bitten for hver side: fire lige sider og fire hjørner. */
+const B = { N: 1, NOE: 2, OE: 4, SOE: 8, S: 16, SV: 32, V: 64, NV: 128 };
 const lyde = (page) => page.evaluate(() => window.tog.lyde());
 
 /** Spol tiden, til `ok` siger ja om toget, eller tiden er gået. */
@@ -38,10 +41,10 @@ describe('sporskifter og krydsninger', () => {
       // En ny streg ud mod øst fra midten af sporet, og en streg ned mod syd fra dens ende (et sving).
       await byg(page, await ternPaaSiden(page, [[21, 23], [25, 23], [25, 27]]));
       let s = await tilstand(page);
-      assert.equal(sider(s.spor, 21, 23), 1 | 2 | 4, 'tre forbindelser');
+      assert.equal(sider(s.spor, 21, 23), B.N | B.OE | B.S, 'tre forbindelser');
       assert.equal(s.skifter.length, 1);
-      assert.deepEqual(s.skifter[0], { k: 21, r: 23, stamme: 0, gren: 1, modGrenen: false });
-      assert.equal(sider(s.spor, 25, 23), 4 | 8, 'et sving ved enden af grenen');
+      assert.deepEqual(s.skifter[0], { k: 21, r: 23, stamme: 0, hoved: 4, gren: 2, modGrenen: false });
+      assert.equal(sider(s.spor, 25, 23), B.S | B.V, 'et sving ved enden af grenen');
       await screenshot(page, 'skifte-ipad-lige-ud');
 
       // Toget kører lige ud mod nord fra stammen.
@@ -58,7 +61,7 @@ describe('sporskifter og krydsninger', () => {
       s = await tilstand(page);
       assert.equal(s.skifter[0].modGrenen, true, 'skiftet står mod grenen');
       assert.ok((await lyde(page)).includes('klonk'), 'det sagde klonk');
-      assert.equal(sider(s.spor, 21, 23), 1 | 2 | 4, 'trykket lagde ikke spor');
+      assert.equal(sider(s.spor, 21, 23), B.N | B.OE | B.S, 'trykket lagde ikke spor');
 
       // Nu kører toget ud ad grenen, når det kommer fra stammen igen (efter at have vendt ved enden).
       tog = await spolTil(page, (t) => t.vogne.some((v) => v.x > 24.5 && v.y > 24.5), 60);
@@ -90,8 +93,8 @@ describe('sporskifter og krydsninger', () => {
       await byg(page, await ternPaaSiden(page, [[23, 18], [23, 28]]));
       await byg(page, await ternPaaSiden(page, [[18, 23], [28, 23]]));
       const s = await tilstand(page);
-      assert.equal(sider(s.spor, 23, 23), 15, 'fire forbindelser');
-      assert.equal(sider(s.spor, 23, 22), 1 | 4, 'det gamle spor er helt');
+      assert.equal(sider(s.spor, 23, 23), B.N | B.OE | B.S | B.V, 'fire forbindelser');
+      assert.equal(sider(s.spor, 23, 22), B.N | B.S, 'det gamle spor er helt');
       assert.ok(await page.evaluate(() => window.tog.saetTog(20, 23)));
       const tog = await spolTil(page, (t) => t.vogne.some((v) => v.x > 26.5));
       assert.ok(tog, 'toget kørte over krydsningen');

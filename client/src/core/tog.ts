@@ -2,14 +2,14 @@
  * Toget: et lokomotiv med to vogne, der kører af sig selv på sporet. Ingen Phaser og intet DOM her.
  *
  * En plads på sporet er et tern, den side, toget kom ind ad (`ind`), den side, det kører ud ad (`ud`), og hvor langt
- * det er nået gennem ternet (`t`, 0 til 1). Et lige stykke er en lige linje mellem to sidemidter, et sving er en
- * kvart cirkel om hjørnet mellem dem, og en ende går fra sidemidten ind til stopklodsen midt i ternet.
- * Ternet (k, r) har midten i (k, r), så siderne ligger 0,5 fra midten.
+ * det er nået gennem ternet (`t`, 0 til 1). Et lige stykke er en lige linje mellem to sider (på skrå fra hjørne til
+ * hjørne), et sving er en bue, og en ende går fra siden ind til stopklodsen midt i ternet.
+ * Ternet (k, r) har midten i (k, r), så siderne ligger 0,5 fra midten og hjørnerne (±0,5, ±0,5).
  *
  * Toget husker de tern, det har kørt igennem (`bag`), og vognene følger dem. Så kører vognene samme vej som
  * lokomotivet gennem et sporskifte, også hvis skiftet bliver skiftet, mens toget er på vej over det.
  */
-import { DK, DR, modsat, type Side, type Spor } from './spor';
+import { DK, DR, modsat, skraa, type Side, type Spor } from './spor';
 
 export interface Plads {
   k: number;
@@ -27,19 +27,92 @@ export interface Punkt {
   ry: number;
 }
 
-/** Sidemidten i forhold til ternets midte. */
-const SX = [0, 0.5, 0, -0.5] as const;
-const SY = [-0.5, 0, 0.5, 0] as const;
+/** Hvor sporet går ud af ternet på hver side i forhold til ternets midte: sidemidten, eller hjørnet på skrå. */
+const SX = DK.map((d) => d / 2);
+const SY = DR.map((d) => d / 2);
+/** Fra midten ud til siden (0,5, eller en halv diagonal på skrå). */
+const halv = (s: Side) => Math.hypot(SX[s], SY[s]);
 
 /** Er stykket en ende (ternet har kun én forbindelse)? Så går vejen kun til midten. */
 function ende(spor: Spor, p: Plads): boolean {
   return spor.sider(p.k, p.r).length === 1;
 }
 
+/**
+ * Vejen gennem ternet fra siden a til siden b (ikke en ende), med midten i (0, 0). Et kvart sving mellem to lige
+ * sider er en kvart cirkel om hjørnet mellem dem, som før der var skrå spor. Alle andre sving er en blød bue
+ * (en Bezier-kurve med midten som styrepunkt), så de passer til naboernes retning i begge ender.
+ */
+interface Vej {
+  laengde: number;
+  /** Punktet og retningen, når `u` (0 til 1) af længden er kørt. */
+  ved(u: number): Punkt;
+}
+
+const veje = new Map<number, Vej>();
+
+function vej(a: Side, b: Side): Vej {
+  const noegle = a * 8 + b;
+  let v = veje.get(noegle);
+  if (v) return v;
+  const ax = SX[a];
+  const ay = SY[a];
+  const bx = SX[b];
+  const by = SY[b];
+  if (b === modsat(a)) {
+    const l = Math.hypot(bx - ax, by - ay);
+    v = { laengde: l, ved: (u) => ({ x: ax + (bx - ax) * u, y: ay + (by - ay) * u, rx: (bx - ax) / l, ry: (by - ay) / l }) };
+  } else if (!skraa(a) && !skraa(b)) {
+    // Kvart sving: en kvart cirkel om hjørnet (ax + bx, ay + by) med radius 0,5.
+    const cx = ax + bx;
+    const cy = ay + by;
+    const a0 = Math.atan2(ay - cy, ax - cx);
+    let da = Math.atan2(by - cy, bx - cx) - a0;
+    if (da > Math.PI) da -= 2 * Math.PI;
+    if (da < -Math.PI) da += 2 * Math.PI;
+    const sgn = Math.sign(da);
+    v = {
+      laengde: Math.PI / 4,
+      ved: (u) => {
+        const vin = a0 + da * u;
+        return { x: cx + 0.5 * Math.cos(vin), y: cy + 0.5 * Math.sin(vin), rx: -Math.sin(vin) * sgn, ry: Math.cos(vin) * sgn };
+      },
+    };
+  } else {
+    // Bezier fra a til b med midten som styrepunkt. Længden måles i små stykker, så toget kører med jævn fart.
+    const B = (q: number) => ({ x: (1 - q) * (1 - q) * ax + q * q * bx, y: (1 - q) * (1 - q) * ay + q * q * by });
+    const dB = (q: number) => ({ x: 2 * (q * bx - (1 - q) * ax), y: 2 * (q * by - (1 - q) * ay) });
+    const N = 64;
+    const sum = [0];
+    let forrige = B(0);
+    for (let i = 1; i <= N; i++) {
+      const p = B(i / N);
+      sum.push(sum[i - 1] + Math.hypot(p.x - forrige.x, p.y - forrige.y));
+      forrige = p;
+    }
+    const l = sum[N];
+    v = {
+      laengde: l,
+      ved: (u) => {
+        const maal = Math.min(1, Math.max(0, u)) * l;
+        let i = 1;
+        while (i < N && sum[i] < maal) i++;
+        const q = (i - 1 + (maal - sum[i - 1]) / (sum[i] - sum[i - 1] || 1)) / N;
+        const p = B(q);
+        const d = dB(q);
+        const dl = Math.hypot(d.x, d.y) || 1;
+        return { x: p.x, y: p.y, rx: d.x / dl, ry: d.y / dl };
+      },
+    };
+  }
+  veje.set(noegle, v);
+  return v;
+}
+
 /** Hvor langt stykket gennem ternet er (i tern). */
 export function laengde(spor: Spor, p: Plads): number {
-  if (ende(spor, p)) return 0.5;
-  return p.ud === modsat(p.ind) ? 1 : Math.PI / 4;
+  if (ende(spor, p)) return halv(spor.har(p.k, p.r, p.ind) ? p.ind : p.ud);
+  return vej(p.ind, p.ud).laengde;
 }
 
 /** Punktet og retningen på pladsen. */
@@ -47,7 +120,7 @@ export function punkt(spor: Spor, p: Plads): Punkt {
   const { k, r, ind, ud } = p;
   const t = Math.min(1, Math.max(0, p.t));
   if (ende(spor, p)) {
-    // Fra sidemidten ind til midten, eller fra midten ud (når toget er vendt i enden).
+    // Fra siden ind til midten, eller fra midten ud (når toget er vendt i enden).
     const indAf = spor.har(k, r, ind);
     const ax = indAf ? SX[ind] : 0;
     const ay = indAf ? SY[ind] : 0;
@@ -56,23 +129,8 @@ export function punkt(spor: Spor, p: Plads): Punkt {
     const l = Math.hypot(bx - ax, by - ay) || 1;
     return { x: k + ax + (bx - ax) * t, y: r + ay + (by - ay) * t, rx: (bx - ax) / l, ry: (by - ay) / l };
   }
-  const ax = SX[ind];
-  const ay = SY[ind];
-  const bx = SX[ud];
-  const by = SY[ud];
-  if (ud === modsat(ind)) {
-    return { x: k + ax + (bx - ax) * t, y: r + ay + (by - ay) * t, rx: bx - ax, ry: by - ay };
-  }
-  // Sving: en kvart cirkel om hjørnet (ax + bx, ay + by) med radius 0,5.
-  const cx = ax + bx;
-  const cy = ay + by;
-  const a0 = Math.atan2(ay - cy, ax - cx);
-  let da = Math.atan2(by - cy, bx - cx) - a0;
-  if (da > Math.PI) da -= 2 * Math.PI;
-  if (da < -Math.PI) da += 2 * Math.PI;
-  const a = a0 + da * t;
-  const sgn = Math.sign(da);
-  return { x: k + cx + 0.5 * Math.cos(a), y: r + cy + 0.5 * Math.sin(a), rx: -Math.sin(a) * sgn, ry: Math.cos(a) * sgn };
+  const q = vej(ind, ud).ved(t);
+  return { ...q, x: k + q.x, y: r + q.y };
 }
 
 /** Samme sted, men vendt om. */
@@ -121,18 +179,20 @@ export function koer(spor: Spor, fra: Plads, afstand: number, forlad?: (p: Plads
  */
 function fraInd(spor: Spor, p: Plads): number {
   if (!ende(spor, p)) return p.t * laengde(spor, p);
-  return spor.har(p.k, p.r, p.ind) ? p.t * 0.5 : 0.5 + p.t * 0.5;
+  const h = laengde(spor, p);
+  return spor.har(p.k, p.r, p.ind) ? p.t * h : h + p.t * h;
 }
 
 /** Pladsens t, så den ligger `d` fra den side, toget kom ind ad (det omvendte af fraInd). */
 function medFraInd(spor: Spor, p: Plads, d: number): Plads {
   const klem = (x: number) => Math.min(1, Math.max(0, x));
-  if (!ende(spor, p)) return { ...p, t: klem(d / laengde(spor, p)) };
-  return { ...p, t: spor.har(p.k, p.r, p.ind) ? klem(d / 0.5) : klem((d - 0.5) / 0.5) };
+  const h = laengde(spor, p);
+  if (!ende(spor, p)) return { ...p, t: klem(d / h) };
+  return { ...p, t: spor.har(p.k, p.r, p.ind) ? klem(d / h) : klem((d - h) / h) };
 }
 
 /** Hele længden af pladsens tern regnet som i fraInd. */
-const helLaengde = (spor: Spor, p: Plads) => (ende(spor, p) ? 1 : laengde(spor, p));
+const helLaengde = (spor: Spor, p: Plads) => (ende(spor, p) ? 2 : 1) * laengde(spor, p);
 
 /** Togets mål i tern. */
 export const VOGNE = 3;

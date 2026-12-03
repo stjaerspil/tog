@@ -1,7 +1,7 @@
 /**
  * Spillet: tegn spor med fingeren, visk ud, og sæt ét tog på sporet.
  *
- * - Spor-knappen: én finger trækker en lige streg (vandret eller lodret), og hammeren bygger den. Uden hammeren
+ * - Spor-knappen: én finger trækker en lige streg (lige eller skråt), og hammeren bygger den. Uden hammeren
  *   forsvinder stregen. Sving og sporskifter kommer af en ny streg fra et spor. To fingre flytter og zoomer kortet.
  * - Viskelæderet: én finger fjerner spor, hvor den går.
  * - Tog-knappen: et tryk på sporet sætter toget dér (der er ét tog). Én finger flytter kortet.
@@ -16,7 +16,7 @@
 import { load, save, storageKey, type KeyValueStore } from '../core/profil';
 import { ens, Spor, ternPaaVejen, type Tern } from '../core/spor';
 import { kanBygges, sporLinje, type SporLinje } from '../core/sporLinje';
-import { kanLigge, kanSkifte } from '../core/sporTerraen';
+import { kanLigge, kanSkifte, kanSkraa } from '../core/sporTerraen';
 import { punkt, Tog } from '../core/tog';
 import type { KortScene, Tegner } from '../render/KortScene';
 import { screenToTile, screenToTileF, TILE_H, tileToScreen } from '../render/iso';
@@ -74,6 +74,7 @@ export class Spil {
   private readonly knapper = new Map<Vaerktoej, HTMLButtonElement>();
   private readonly kanLigge: (k: number, r: number) => boolean;
   private readonly kanSkifte: (k: number, r: number) => boolean;
+  private readonly kanSkraa: (k: number, r: number) => boolean;
   private readonly iTunnel: (k: number, r: number) => boolean;
   private readonly lagerNoegle: string;
   /** Tiden står stille (burgermenuen er åben). Toget tegnes stadig. */
@@ -91,8 +92,9 @@ export class Spil {
     const kort = scene.kort;
     this.kanLigge = kanLigge(kort);
     this.kanSkifte = kanSkifte(kort);
+    this.kanSkraa = kanSkraa(kort);
     this.iTunnel = (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'bjerg';
-    this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, this.kanLigge, this.kanSkifte) ?? new Spor(kort.stoerrelse);
+    this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, this.kanLigge, this.kanSkifte, this.kanSkraa) ?? new Spor(kort.stoerrelse);
     this.sporLag = new SporLag(scene, kort);
     this.togLag = new TogLag(scene);
     this.sporLag.tegn(this.spor);
@@ -161,7 +163,7 @@ export class Spil {
         if (!a) return;
         const forrige = this.linje;
         const foer = forrige === this.ventende ? null : forrige;
-        const l = sporLinje(this.spor, a, this.tern(wx, wy), this.kanLigge, this.kanSkifte);
+        const l = sporLinje(this.spor, a, this.tern(wx, wy), this.kanLigge, this.kanSkifte, this.kanSkraa);
         this.linje = l.tern.length > 1 ? l : this.ventende;
         if (this.linje === this.ventende) {
           if (forrige !== this.ventende) vis();

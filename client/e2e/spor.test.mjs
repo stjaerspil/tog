@@ -15,7 +15,10 @@ async function spillet(size) {
 
 const tilstand = (page) => page.evaluate(() => window.tog.spil());
 const ternPaaSiden = (page, sti) => page.evaluate((sti) => sti.map(([k, r]) => window.tog.tern(k, r)).map((p) => [p.x, p.y]), sti);
-const sider = (spor, k, r) => spor.find((t) => t[0] === k && t[1] === r)?.[2] ?? 0;
+/** Ternets forbindelser som bits (stammen og stillingen er ikke med). */
+const sider = (spor, k, r) => (spor.find((t) => t[0] === k && t[1] === r)?.[2] ?? 0) & 0xff;
+/** Bitten for hver side: fire lige sider og fire hjørner. */
+const B = { N: 1, NOE: 2, OE: 4, SOE: 8, S: 16, SV: 32, V: 64, NV: 128 };
 
 /** Hjørnerne på en rundbane rundt om rektanglet (20, 20) - (27, 25), tilbage til start. */
 const RING = [[20, 20], [27, 20], [27, 25], [20, 25], [20, 20]];
@@ -54,6 +57,37 @@ describe('tegn spor med fingeren', () => {
     }
   });
 
+  it('en streg vandret eller lodret på skærmen bliver et skråt spor, og toget kører på det', async () => {
+    const { context, page, errors } = await spillet('ipad');
+    try {
+      await page.evaluate(() => window.tog.kig(23, 23));
+      // Vandret på skærmen: kol + 1 og raek - 1 for hvert tern.
+      await stroeg(page, await ternPaaSiden(page, [[19, 27], [25, 21]]));
+      let s = await tilstand(page);
+      assert.deepEqual(s.linje.tern.at(-1), [25, 21]);
+      assert.equal(s.linje.tern.length, 7);
+      await page.locator('[data-knap="hammer"]').waitFor({ state: 'visible', timeout: 5000 });
+      await screenshot(page, 'skraa-ipad-spoegelse');
+      await trykPaaKnap(page, await fingre(page), 'hammer');
+      // Et let sving videre og en skrå gren ud fra midten: et Y-skifte.
+      await byg(page, await ternPaaSiden(page, [[25, 21], [29, 21]]));
+      await byg(page, await ternPaaSiden(page, [[22, 24], [25, 27]]));
+      s = await tilstand(page);
+      assert.equal(sider(s.spor, 22, 24), B.NOE | B.SOE | B.SV, 'et Y-skifte');
+      assert.equal(sider(s.spor, 25, 21), B.SV | B.OE, 'et let sving');
+      assert.equal(s.skifter.length, 1);
+      assert.ok(await page.evaluate(() => window.tog.saetTog(20, 26)));
+      await page.evaluate(() => window.tog.spol(1.5));
+      await page.waitForTimeout(300);
+      s = await tilstand(page);
+      assert.ok(s.tog, 'toget kører på det skrå spor');
+      await screenshot(page, 'skraa-ipad-tog');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('en streg mod skoven er rød fra skoven, og hammeren bygger stykket før', async () => {
     const { context, page, errors } = await spillet('ipad');
     try {
@@ -79,9 +113,9 @@ describe('tegn spor med fingeren', () => {
       const s = await tilstand(page);
       assert.equal(s.spor.length, 24, `rundbanen har 24 tern: ${s.spor.length}`);
       // hvert tern har præcis to forbindelser (ingen løse ender)
-      for (const [k, r, m] of s.spor) assert.equal([1, 2, 4, 8].filter((b) => m & b).length, 2, `${k},${r}`);
-      assert.equal(sider(s.spor, 20, 20), 2 | 4, 'hjørnet er et sving');
-      assert.equal(sider(s.spor, 23, 20), 2 | 8, 'lige stykke');
+      for (const [k, r, m] of s.spor) assert.equal(Object.values(B).filter((b) => m & b).length, 2, `${k},${r}`);
+      assert.equal(sider(s.spor, 20, 20), B.OE | B.S, 'hjørnet er et sving');
+      assert.equal(sider(s.spor, 23, 20), B.OE | B.V, 'lige stykke');
       await screenshot(page, 'spor-ipad-rundbane');
       assert.deepEqual(errors, []);
     } finally {
@@ -95,8 +129,8 @@ describe('tegn spor med fingeren', () => {
       await byg(page, await ternPaaSiden(page, [[18, 22], [23, 22]]));
       await byg(page, await ternPaaSiden(page, [[24, 26], [24, 22]]));
       const s = await tilstand(page);
-      assert.equal(sider(s.spor, 23, 22), 2 | 8, 'enden er koblet videre mod øst');
-      assert.equal(sider(s.spor, 24, 22), 4 | 8, 'og svinget ned');
+      assert.equal(sider(s.spor, 23, 22), B.OE | B.V, 'enden er koblet videre mod øst');
+      assert.equal(sider(s.spor, 24, 22), B.S | B.V, 'og svinget ned');
       const foer = s.spor;
       await page.reload();
       await page.waitForSelector('body[data-spil="1"]', { timeout: 20000 });
@@ -149,7 +183,7 @@ describe('tegn spor med fingeren', () => {
       const s = await tilstand(page);
       assert.equal(s.spor.length, 10);
       assert.equal(sider(s.spor, 23, 22), 0);
-      assert.equal(sider(s.spor, 22, 22), 8, 'en løs ende');
+      assert.equal(sider(s.spor, 22, 22), B.V, 'en løs ende');
       await screenshot(page, 'spor-ipad-visket');
       assert.deepEqual(errors, []);
     } finally {

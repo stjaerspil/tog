@@ -30,3 +30,9 @@ export const kanLigge = (kort: Kort) => (k: number, r: number): boolean => kort.
  * inde i et bjerg eller ude på en bro.
  */
 export const kanSkifte = (kort: Kort) => (k: number, r: number): boolean => kort.indenfor(k, r) && sporslags(kort.hent(k, r)) === 'jord';
+
+/**
+ * Kan et skråt spor ligge på ternet? Ikke i et bjerg: en tunnelåbning er en bue i en af bjergets fire sider, ikke i et
+ * hjørne.
+ */
+export const kanSkraa = (kort: Kort) => (k: number, r: number): boolean => kort.indenfor(k, r) && sporslags(kort.hent(k, r)) !== 'tunnel';

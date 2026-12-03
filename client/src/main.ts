@@ -149,8 +149,8 @@ declare global {
         linje: { tern: [number, number][]; ok: number } | null;
         spor: [number, number, number][];
         tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
-        /** Sporskifterne: tern, stamme, gren, og om skiftet står mod grenen. */
-        skifter: { k: number; r: number; stamme: number; gren: number; modGrenen: boolean }[];
+        /** Sporskifterne: tern, stamme, vejen lige ud (hoved), gren, og om skiftet står mod grenen. */
+        skifter: { k: number; r: number; stamme: number; hoved: number; gren: number; modGrenen: boolean }[];
       } | null;
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
