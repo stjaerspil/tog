@@ -198,6 +198,11 @@ declare global {
         /** Dyrene og bådene: art, stedet, hovedets retning, og om de ser på et tog. Og det valgte i kataloget. */
         liv: { art: string; x: number; y: number; hx: number; hy: number; kigger: boolean; hop: boolean }[];
         livValgt: string;
+        /** Landingsbanerne og flyene (z er højden i pixel). */
+        baner: { k: number; r: number; ret: string }[];
+        fly: { x: number; y: number; z: number; iLuften: boolean }[];
+        /** Færgerne: rutens tern og færgens midte langs ruten. */
+        faerger: { tern: [number, number][]; c: number }[];
         /** Dyr, der vises med deres billede (arket er hentet). */
         livBilleder: number;
       } | null;
@@ -280,6 +285,9 @@ window.tog = {
       overkoersler: spil.bomme.liste.map(({ k, r, nede, tog }) => ({ k, r, nede, tog })),
       liv: spil.liv.liv.vaesner.map((v) => ({ art: v.art, x: v.x, y: v.y, hx: v.hx, hy: v.hy, kigger: v.kigger, hop: v.hop > 0 })),
       livValgt: spil.liv.valgt,
+      baner: spil.liv.baner.map(({ k, r, ret }) => ({ k, r, ret })),
+      faerger: spil.faerger.liste.map(({ rute, c }) => ({ tern: rute.tern, c })),
+      fly: spil.liv.fly().map(({ x, y, z, iLuften }) => ({ x, y, z, iLuften })),
       livBilleder: spil.liv.billeder,
     };
   },
