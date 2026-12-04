@@ -72,6 +72,36 @@ describe('røgtest', () => {
     }
   });
 
+  it('stationer ved to byer, og toget kører passagerer fra den ene til den anden', async () => {
+    const { context, page, errors, f } = await spillet('ipad');
+    try {
+      await page.evaluate(() => {
+        window.tog.zoom(1);
+        window.tog.kig(24, 16);
+      });
+      await page.waitForTimeout(200);
+      // Et lige spor forbi den røde by (16-17, 13-14) og den blå by (32-33, 18-19).
+      await byg(page, await ternPaaSiden(page, [[14, 16], [33, 16]]));
+      await trykPaaKnap(page, f, 'station');
+      for (const [k, r] of [[17, 16], [32, 16]]) {
+        const [p] = await ternPaaSiden(page, [[k, r]]);
+        await f.tryk(p[0], p[1]);
+        await page.waitForTimeout(200);
+      }
+      const pas = () => page.evaluate(() => window.tog.passagerer());
+      assert.equal((await pas()).stationer.length, 2, 'to stationer');
+      assert.ok(await page.evaluate(() => window.tog.saetTog(24, 16)));
+      for (let n = 0; n < 80 && (await pas()).leveret === 0; n++) await page.evaluate(() => window.tog.spol(0.5));
+      assert.ok((await pas()).leveret > 0, 'passagerer er kommet frem');
+      assert.ok((await page.evaluate(() => window.tog.lyde())).includes('frem'));
+      await page.waitForTimeout(150);
+      await screenshot(page, 'roeg-stationer-ipad');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('spillet kan ses på en telefon', async () => {
     const { context, page, errors } = await spillet('telefon');
     try {
