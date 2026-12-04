@@ -192,6 +192,8 @@ declare global {
         fly: { x: number; y: number; z: number; iLuften: boolean }[];
         /** Færgerne: rutens tern og færgens midte langs ruten. */
         faerger: { tern: [number, number][]; c: number }[];
+        /** Dyr, der vises med deres billede (arket er hentet). */
+        livBilleder: number;
       } | null;
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
@@ -263,6 +265,7 @@ window.tog = {
       baner: spil.liv.baner.map(({ k, r, ret }) => ({ k, r, ret })),
       faerger: spil.faerger.liste.map(({ rute, c }) => ({ tern: rute.tern, c })),
       fly: spil.liv.fly().map(({ x, y, z, iLuften }) => ({ x, y, z, iLuften })),
+      livBilleder: spil.liv.billeder,
     };
   },
   sted: (x, y) => {

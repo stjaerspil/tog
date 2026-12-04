@@ -112,7 +112,8 @@ export class LivSpil {
   }
 
   private ikon(art: Valg): string {
-    return `${import.meta.env.BASE_URL}ikoner/ico-${art}.svg`;
+    // Dyrene er tegnet af tools/tegn-dyr.mjs (samme figurer som på kortet). Bådene og landingsbanen er stregtegninger.
+    return art === 'landingsbane' || erBaad(art) ? `${import.meta.env.BASE_URL}ikoner/ico-${art}.svg` : `${import.meta.env.BASE_URL}dyr/ikon-${art}.webp`;
   }
 
   /** En knap i kataloget: et tryk vælger dyret, et træk tager det med ud på kortet. */
@@ -191,8 +192,15 @@ export class LivSpil {
   /** Vælg et dyr (eller en båd, eller landingsbanen) i kataloget. */
   vaelg(art: Valg, medLyd = true): void {
     this.valgt = art;
+    // Hent dyrets billeder nu, så det står der med det samme, når det sættes ud.
+    if (art !== 'landingsbane') this.lag.hent(art);
     for (const [a, b] of this.knapper) b.classList.toggle('on', a === art);
     if (medLyd) lydspiller.spil(art === 'landingsbane' ? 'brum' : LYD[art]);
+  }
+
+  /** Hvor mange dyr der vises med deres billede på kortet lige nu (til tests). */
+  get billeder(): number {
+    return this.lag.antalBilleder;
   }
 
   /** Vis eller skjul kataloget (liv-knappen er valgt eller ej). */
