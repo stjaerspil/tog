@@ -166,8 +166,8 @@ export interface TogTegning {
 
 export const TEGNINGER: Record<TogType, TogTegning> = {
   damp: {
-    loko: damp(0x3d4a5c, 0xc8352c),
-    vogne: [person(0xb5452f, 0x5a5250), person(0x3f8a4c, 0x5a5250)],
+    loko: damp(0x4a5d78, 0xe8483d),
+    vogne: [person(0xe0663f, 0x7a716c), person(0x4fae5e, 0x7a716c)],
     roeg: { frem: 0.24, z: 38 },
   },
   brio: {

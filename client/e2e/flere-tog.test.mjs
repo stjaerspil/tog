@@ -48,7 +48,7 @@ describe('togkataloget og flere tog', () => {
       s = await tilstand(page);
       assert.deepEqual([s.katalog.type, s.katalog.vogne], ['damp', 4]);
       await screenshot(page, 'katalog-ipad');
-      await trykPaaTern(page, f, 25, 19);
+      await trykPaaTern(page, f, 21, 22);
       s = await tilstand(page);
       assert.equal(s.alleTog.length, 1);
       assert.deepEqual([s.alleTog[0].type, s.alleTog[0].vogne, s.alleTog[0].punkter.length], ['damp', 4, 5]);
@@ -57,10 +57,10 @@ describe('togkataloget og flere tog', () => {
       await trykPaaKnap(page, f, 'tog-hurtig');
       await trykPaaKnap(page, f, 'faerre');
       await trykPaaKnap(page, f, 'faerre');
-      await trykPaaTern(page, f, 29, 23);
-      // Og et cirkustog. Oven i et andet tog kan det ikke sættes.
+      await trykPaaTern(page, f, 25, 26);
+      // Og et cirkustog.
       await trykPaaKnap(page, f, 'tog-cirkus');
-      await trykPaaTern(page, f, 21, 22);
+      await trykPaaTern(page, f, 25, 19);
       s = await tilstand(page);
       assert.deepEqual(
         s.alleTog.map((t) => [t.type, t.vogne]),

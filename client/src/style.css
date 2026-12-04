@@ -160,20 +160,21 @@ body {
   }
 }
 
-/* ---------- Togkataloget over værktøjerne (ui/katalog.ts): billeder af togene og minus/plus for vognene. ---------- */
+/* ---------- Togkataloget (ui/katalog.ts): billeder af togene og minus/plus for vognene. ----------
+   Det står ude til højre under burgermenuen, så midten af kortet er fri til at sætte togene. */
 .katalog {
   position: absolute;
-  left: max(16px, env(safe-area-inset-left, 0px));
-  bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  top: 104px;
+  width: 236px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   padding: 10px;
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.92);
   box-shadow: var(--skygge);
   pointer-events: auto;
-  max-width: calc(100vw - 32px);
   box-sizing: border-box;
 }
 .katalog[hidden] {
@@ -181,7 +182,8 @@ body {
 }
 .katalog-typer {
   display: grid;
-  grid-template-columns: repeat(4, 104px);
+  grid-template-columns: repeat(2, 104px);
+  grid-auto-rows: 72px;
   gap: 8px;
 }
 .katalog-tog {
@@ -205,10 +207,18 @@ body {
   height: 100%;
   pointer-events: none;
 }
+/* Det valgte tog med alle vognene øverst, minus og plus under. */
 .katalog-antal {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.katalog-valgt {
+  position: relative;
+  order: -1;
+  flex: 0 0 100%;
+  height: 72px;
 }
 .knap.lille {
   width: 72px;
@@ -219,16 +229,10 @@ body {
   width: 56px;
   height: 56px;
 }
-.katalog-valgt {
-  position: relative;
-  flex: 1;
-  height: 72px;
-  min-width: 0;
-}
 .katalog-tal {
   position: absolute;
-  right: 0;
-  top: -6px;
+  right: -4px;
+  top: -8px;
   min-width: 40px;
   height: 40px;
   border-radius: 999px;
@@ -239,23 +243,32 @@ body {
   pointer-events: none;
 }
 
-/* Telefon: mindre billeder, og kataloget står tættere på værktøjerne. */
+/* Telefon på højkant: lidt mindre billeder. */
 @media (max-width: 500px) {
+  .katalog {
+    top: 92px;
+    width: 196px;
+  }
   .katalog-typer {
-    grid-template-columns: repeat(4, 76px);
+    grid-template-columns: repeat(2, 84px);
+    grid-auto-rows: 64px;
   }
   .katalog-tog {
-    width: 76px;
+    width: 84px;
     height: 64px;
   }
 }
+/* Telefon på langs: alle tog på én række over værktøjerne, så kataloget ikke når op til toppen. */
 @media (max-height: 500px) {
   .katalog {
+    top: auto;
+    right: auto;
+    width: auto;
+    left: max(16px, env(safe-area-inset-left, 0px));
     bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     padding: 8px;
     gap: 6px;
   }
-  /* Alle tog på én række, så kataloget ikke når op til toppen. */
   .katalog-typer {
     grid-template-columns: repeat(8, 70px);
     grid-auto-rows: 64px;
@@ -266,6 +279,15 @@ body {
     height: 64px;
     border-radius: 14px;
   }
+  .katalog-antal {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .katalog-valgt {
+    order: 0;
+    flex: 1;
+    height: 64px;
+  }
   .knap.lille {
     width: 64px;
     height: 64px;
@@ -273,8 +295,5 @@ body {
   .knap.lille img {
     width: 50px;
     height: 50px;
-  }
-  .katalog-valgt {
-    height: 64px;
   }
 }
