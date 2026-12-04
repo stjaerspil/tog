@@ -84,13 +84,71 @@ body {
   border-color: var(--blaa);
 }
 
-/* Værktøjerne nederst til venstre: spor, vej, viskelæder og tog. */
+/* Værktøjslinjen nederst til venstre (ui/vaerktoejslinje.ts): byg, landskab, tog, liv og viskelæderet for sig.
+   Byg og landskab har en skuffe, der kommer op over knapperne. */
 .vaerktoej {
   position: absolute;
   left: max(16px, env(safe-area-inset-left, 0px));
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+}
+.vaerktoej-knapper {
+  display: flex;
   gap: 16px;
+}
+/* Viskelæderet står lidt for sig selv, så det ikke trykkes ved et uheld. */
+.vaerktoej-knapper .knap.visk {
+  margin-left: 18px;
+}
+/* En lille hvid trekant på knapperne med en skuffe: der er mere at vælge imellem. */
+.knap.gruppe {
+  position: relative;
+}
+.knap.gruppe::after {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  margin-left: -10px;
+  border: 10px solid transparent;
+  border-top: 0;
+  border-bottom: 11px solid var(--blaa);
+}
+.knap.gruppe.on::after {
+  display: none;
+}
+.skuffe {
+  display: flex;
+  gap: 14px;
+  padding: 8px;
+  border-radius: 46px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: var(--skygge);
+  pointer-events: auto;
+}
+.skuffe[hidden] {
+  display: none;
+}
+.skuffe-del {
+  display: flex;
+  gap: 8px;
+}
+.skuffe-del + .skuffe-del {
+  padding-left: 14px;
+  border-left: 3px solid rgba(29, 53, 87, 0.18);
+}
+.skuffe .knap.lille {
+  width: 72px;
+  height: 72px;
+  border-width: 4px;
+}
+.skuffe .knap.lille img {
+  width: 54px;
+  height: 54px;
 }
 
 /* Telefon på langs: lidt mindre knapper, men stadig over 64 punkter. */
@@ -104,12 +162,28 @@ body {
     height: 48px;
   }
   .vaerktoej {
-    gap: 12px;
+    gap: 6px;
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .vaerktoej-knapper {
+    gap: 12px;
+  }
+  .skuffe {
+    padding: 4px;
+    gap: 8px;
+  }
+  .skuffe .knap.lille {
+    width: 64px;
+    height: 64px;
+  }
+  .skuffe .knap.lille img {
+    width: 46px;
+    height: 46px;
   }
 }
 
-/* Telefon på højkant: fem værktøjer skal være på én linje, stadig mindst 64 punkter (5 x 64 + 4 x 6 + 16 = 360). */
+/* Telefon på højkant: fem knapper på én linje i 64 punkter (5 x 64 + 4 x 6 + 10 + 32 = 386 er for meget, så
+   viskelæderet får mindre luft). Landskabets skuffe lægger sig i to rækker. */
 @media (max-width: 480px) {
   .vaerktoej .knap {
     width: 64px;
@@ -119,11 +193,27 @@ body {
     width: 44px;
     height: 44px;
   }
-  /* Seks værktøjer kan ikke være på én linje i 64 punkter: de lægger sig i to rækker. */
   .vaerktoej {
-    gap: 6px;
     right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .vaerktoej-knapper {
+    gap: 6px;
+  }
+  .vaerktoej-knapper .knap.visk {
+    margin-left: 4px;
+  }
+  .skuffe {
     flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 36px;
+  }
+  .skuffe-del {
+    gap: 4px;
+  }
+  .skuffe-del + .skuffe-del {
+    padding-left: 0;
+    border-left: 0;
   }
 }
 
@@ -223,7 +313,7 @@ body {
 }
 @media (max-width: 480px) {
   .katalog {
-    bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     gap: 6px;
   }
   .katalog .gruppe {

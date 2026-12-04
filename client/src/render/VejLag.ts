@@ -10,7 +10,9 @@ import type { Bomme, Overkoersel } from '../core/bomme';
 import { DK, DR, modsat, type Side, type Spor } from '../core/spor';
 import { bilPunkt, type Koeretoej, type Slags, type Trafik } from '../core/trafik';
 import { erOverkoersel } from '../core/vej';
-import { vognDybde } from './dybde';
+import { pyntDybde, vognDybde } from './dybde';
+import type { Sporslags } from '../core/sporTerraen';
+import { bagside } from './sporTegning';
 import { tileToScreen } from './iso';
 import { tegnKasser, type Kasse } from './kasser';
 import { RAMMER, SKALA } from './tegninger';
@@ -84,8 +86,14 @@ export class VejLag {
   private bomme = new Map<number, Phaser.GameObjects.Graphics[]>();
   private readonly biler = new Map<number, Phaser.GameObjects.Graphics>();
   private tid = 0;
+  /** Tunnelåbningerne, hvor en vej går ind i et bjerg. */
+  private tunneler: Phaser.GameObjects.Image[] = [];
 
-  constructor(private readonly scene: Phaser.Scene) {
+  /** `slags` siger, om vejen på ternet ligger på jorden, er en bro over vand eller en tunnel gennem et bjerg. */
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly slags: (k: number, r: number) => Sporslags | null = () => 'jord',
+  ) {
     this.lag = scene.textures.exists('ark-vej') ? scene.add.blitter(0, 0, 'ark-vej').setDepth(VEJ_DYBDE) : null;
   }
 
@@ -94,10 +102,28 @@ export class VejLag {
     if (!this.lag) return;
     const lys = new Set(spoegelse.map(([k, r]) => k * 1000 + r));
     this.lag.clear();
+    for (const t of this.tunneler) t.destroy();
+    this.tunneler = [];
     for (let r = 0; r < vej.n; r++) {
       for (let k = 0; k < vej.n; k++) {
         const m = vej.maske(k, r);
         if (!m) continue;
+        const slags = this.slags(k, r);
+        // Over vand er vejen en bro (VejBroLag). Inde i et bjerg ses den ikke, kun åbningerne, som sporets tunneler.
+        if (slags === 'bro') continue;
+        if (slags === 'tunnel') {
+          for (const s of vej.sider(k, r)) {
+            if (this.slags(k + DK[s], r + DR[s]) === 'tunnel') continue;
+            const navn = bagside(s) ? `tunnel-fjeld-${s}` : `tunnel-${s}`;
+            const f = RAMMER.get(navn);
+            if (!f) continue;
+            const p = tileToScreen(k, r);
+            const b = this.scene.add.image(p.x * SKALA, p.y * SKALA, 'ark', navn).setOrigin(f.ax / f.w, f.ay / f.h).setDepth(pyntDybde(k, r) + 0.1);
+            if (lys.has(k * 1000 + r)) b.setAlpha(0.6);
+            this.tunneler.push(b);
+          }
+          continue;
+        }
         const f = RAMMER.get(erOverkoersel(spor, vej, k, r) ? `overkoersel-${m}` : `vej-${m}`);
         if (!f) continue;
         const p = tileToScreen(k, r);
@@ -205,12 +231,17 @@ export class VejLag {
     }
     g.clear();
     const p = bilPunkt(vej, b.p);
+    // I en tunnel ses køretøjet ikke.
+    const skjult = this.slags(Math.round(p.x), Math.round(p.y)) === 'tunnel';
+    g.setVisible(!skjult);
+    if (skjult) return;
     g.setDepth(vognDybde(p.x, p.y));
     tegnKasser(g, p.x, p.y, p.rx, p.ry, tegning(b.slags, b.farve), { laengde: LAENGDE[b.slags], bredde: 0.36 });
   }
 
   fjern(): void {
     this.lag?.destroy();
+    for (const t of this.tunneler) t.destroy();
     for (const gs of this.bomme.values()) for (const g of gs) g.destroy();
     this.bomme.clear();
     for (const g of this.biler.values()) g.destroy();

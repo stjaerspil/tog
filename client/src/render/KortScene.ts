@@ -1,6 +1,8 @@
 // Kopieret fra age-of-stjaer @ 5732eca
 import Phaser from 'phaser';
 import { lavTogkort, tilfaeldig, type Kort, type Terraen } from '../core/kort';
+import { bjergHoejde, vandDybde } from '../core/landskab';
+import { FJELD_UDGAVER } from './landskabTegning';
 import { mapCorners, screenToTile, tileToScreen, TILE_H, TILE_W } from './iso';
 import { Gester, Kamera } from './kamera';
 import { frigivLaerred, RAMMER, SKALA, tegnBilledark, type Ramme } from './tegninger';
@@ -16,7 +18,7 @@ export const START_ZOOM = 1;
 /** Hvor langt en finger må flytte sig (skærmpunkter) og stadig tælle som et tryk. */
 const SLAEK = 10;
 /** Det højeste, en tegning rager op over sit tern (træer og bjerge). */
-const OVERHOEJDE = 90;
+const OVERHOEJDE = 110;
 
 interface Bid {
   jord: Phaser.GameObjects.Blitter;
@@ -386,17 +388,19 @@ export class KortScene extends Phaser.Scene {
   }
 
   /**
-   * Mange tern er ændret (baneeditorens pensel): tegn hver bid, de ligger i, igen én gang. Naboernes bidder tegnes
-   * også, fordi kysten på et tern afhænger af naboen.
+   * Mange tern er ændret (landskabets pensel): tegn hver bid, de ligger i, igen én gang. Bidderne med naboer op til to
+   * tern væk tegnes også, fordi kysten, skovens tæthed og bjergets højde afhænger af naboerne.
    */
   tegnTerneneIgen(tern: Iterable<readonly [number, number]>): void {
     const bidder = new Set<Bid>();
     for (const [kol, raek] of tern) {
-      for (const [dk, dr] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const k = kol + dk;
-        const r = raek + dr;
-        const b = this.bidder.find((x) => k >= x.k0 && k <= x.k1 && r >= x.r0 && r <= x.r1);
-        if (b) bidder.add(b);
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dk = -2; dk <= 2; dk++) {
+          const k = kol + dk;
+          const r = raek + dr;
+          const b = this.bidder.find((x) => k >= x.k0 && k <= x.k1 && r >= x.r0 && r <= x.r1);
+          if (b) bidder.add(b);
+        }
       }
     }
     for (const b of bidder) {
@@ -413,7 +417,11 @@ export class KortScene extends Phaser.Scene {
     for (let r = b.r0; r <= b.r1; r++) {
       for (let k = b.k0; k <= b.k1; k++) {
         const t = this.kort.hent(k, r);
-        this.saet(b.jord, `jord-${t}-${(k + r) % 2}`, k, r);
+        const v = (k + r) % 2;
+        // Bjergets jord og det dybe vand afhænger af naboerne (core/landskab.ts).
+        const jordNavn =
+          t === 'bjerg' ? `klippe-${bjergHoejde(this.kort, k, r)}-${v}` : t === 'vand' && vandDybde(this.kort, k, r) >= 2 ? `vanddyb-${v}` : `jord-${t}-${v}`;
+        this.saet(b.jord, jordNavn, k, r);
         this.pynt(b, t, k, r, rnd);
       }
     }
@@ -493,10 +501,17 @@ export class KortScene extends Phaser.Scene {
     const lag = b.pynt;
     const hoej = () => this.hoejtLag(b, k, r);
     switch (t) {
-      case 'skov':
-        if (rnd() < 0.45) this.saet(hoej(), 'fyr', k, r, u(6), 6 + u(3));
-        else this.saet(hoej(), `trae-${[0, 0, 1, 2][Math.floor(rnd() * 4)]}`, k, r, u(6), 6 + u(3));
+      case 'skov': {
+        // En fyldig skov: to træer på hvert tern, tre inde i skoven, de bageste først.
+        const skov = (a: number, c: number) => !this.kort.indenfor(a, c) || this.kort.hent(a, c) === 'skov';
+        const inde = skov(k - 1, r) && skov(k + 1, r) && skov(k, r - 1) && skov(k, r + 1);
+        const steder = inde ? [[-13, -4], [13, -3], [0, 7]] : [[-10, -2], [10, 5]];
+        for (const [dx, dy] of steder) {
+          const navn = rnd() < 0.45 ? 'fyr' : `trae-${[0, 0, 1, 2][Math.floor(rnd() * 4)]}`;
+          this.saet(hoej(), navn, k, r, dx + u(3), dy + u(2));
+        }
         break;
+      }
       case 'graes': {
         const x = rnd();
         // Ingen buske på græsset i Tog: de er høje og ville stå oven på sporet.
@@ -504,10 +519,12 @@ export class KortScene extends Phaser.Scene {
         else if (x < 0.25) this.saet(lag, `tot-${Math.floor(rnd() * 3)}`, k, r, u(16), u(5));
         break;
       }
-      case 'bjerg':
-        // Ikke en top på hvert tern, ellers ligner bjerget en savklinge.
-        if ((k + r) % 2 === 0 || rnd() < 0.3) this.saet(hoej(), 'bjerg', k, r, u(4), 8);
+      case 'bjerg': {
+        // Et bjerg på hvert tern, højere og med sne midt i en stor bjerggruppe (core/landskab.ts).
+        const h = bjergHoejde(this.kort, k, r);
+        this.saet(hoej(), `fjeld-${h}-${Math.floor(rnd() * FJELD_UDGAVER)}`, k, r, u(3), 3 + u(2));
         break;
+      }
       case 'guld':
         this.saet(hoej(), 'guld', k, r, 0, 6);
         break;
@@ -522,6 +539,17 @@ export class KortScene extends Phaser.Scene {
         if (!this.vaad(k - 1, r)) this.saet(lag, 'kyst-v', k, r);
         if (t === 'vadested') this.saet(lag, 'sten', k, r);
         else if ((k * 7 + r * 3) % 4 === 0) this.saet(lag, 'boelge', k, r);
+        else if (t === 'vand') {
+          // Siv ved bredden og åkander på vandet (flade, så sporets og vejens broer ligger over dem).
+          const land = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as const).filter(([dk, dr]) => !this.vaad(k + dk, r + dr));
+          const x = rnd();
+          if (land.length > 0 && x < 0.4) {
+            const [dk, dr] = land[Math.floor(rnd() * land.length)];
+            const p = tileToScreen(dk * 0.28, dr * 0.28);
+            const o = tileToScreen(0, 0);
+            this.saet(lag, 'siv', k, r, p.x - o.x + u(4), p.y - o.y + 4);
+          } else if (x > 0.82) this.saet(lag, 'aakande', k, r, u(10), u(4));
+        }
         break;
     }
   }

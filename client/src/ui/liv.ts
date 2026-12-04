@@ -285,9 +285,9 @@ export class LivSpil {
   }
 
   /** Tiden går. `tog` er hvor togenes vogne er (dyrene ser efter dem). */
-  tik(dt: number, tog: readonly { x: number; y: number }[], iVand: (x: number, y: number) => boolean): void {
+  tik(dt: number, tog: readonly { x: number; y: number }[], iVand: (x: number, y: number) => boolean, underBro?: (x: number, y: number) => boolean): void {
     for (const v of this.liv.opdater(dt, this.kanGaa, tog)) lydspiller.spil(LYD[v.art]);
-    this.lag.tegn(this.liv, dt, iVand);
+    this.lag.tegn(this.liv, dt, iVand, underBro);
     this.tid += dt;
     this.flyLag.tegnFly(this.fly(), dt);
   }

@@ -100,9 +100,24 @@ export const spilNu = (page) => page.evaluate(() => window.tog.spil());
 
 /** Et tern og en knap som punkter på siden, og et tryk med en finger på dem. */
 export const ternPunkt = (page, kol, raek) => page.evaluate(([k, r]) => window.tog.tern(k, r), [kol, raek]);
+/** Knapperne, der ligger i en skuffe i værktøjslinjen (ui/vaerktoejslinje.ts), og knappen, der åbner skuffen. */
+const SKUFFE = {
+  spor: 'byg',
+  vej: 'byg',
+  station: 'byg',
+  skov: 'landskab',
+  vand: 'landskab',
+  bjerg: 'landskab',
+  graes: 'landskab',
+  'pensel-1': 'landskab',
+  'pensel-2': 'landskab',
+  'pensel-3': 'landskab',
+};
 export async function trykPaaKnap(page, f, navn) {
   // CI-maskinen kan være meget langsom, så vent på knappen i stedet for at kræve den med det samme
   const knap = page.locator(`[data-knap="${navn}"]`);
+  // Ligger knappen i en lukket skuffe, åbnes skuffen først.
+  if (SKUFFE[navn] && !(await knap.isVisible())) await trykPaaKnap(page, f, SKUFFE[navn]);
   await knap.waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
   const b = await knap.boundingBox();
   if (!b) throw new Error(`knappen ${navn} kan ikke ses`);
