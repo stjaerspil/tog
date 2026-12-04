@@ -188,7 +188,7 @@ function bjergTop(c: CanvasRenderingContext2D): void {
  * Bjergets skråning foran en tunnelåbning på bagsiden (nord og vest): et lille bjerg skubbet hen mod åbningen, så
  * sporet forsvinder bag klippen, og kun stenbuens kant ses over den, som når en rigtig tunnel vender væk fra os.
  */
-function tunnelFjeld(side: 0 | 3): Tegn {
+function tunnelFjeld(side: 0 | 6): Tegn {
   const p = tileToScreen(side === 0 ? 0 : -0.5, side === 0 ? -0.5 : 0);
   return (c) => {
     c.save();
@@ -263,8 +263,8 @@ function opskrifter(): Opskrift[] {
   for (const { maske, stamme } of SKIFTE_STYKKER) ud.push({ navn: `skifte-${maske}-${stamme}`, boks: SPOR_BOKS, tegn: tegnSkifte(maske, stamme) });
   for (const m of BRO_STYKKER) ud.push({ navn: `bro-${m}`, boks: [-HW - 3, -HH - 12, HW + 3, HH + 10], tegn: tegnBro(m) });
   // Tunnelernes åbninger, én for hver side af bjergternet.
-  for (const side of [0, 1, 2, 3] as const) ud.push({ navn: `tunnel-${side}`, boks: [-HW - 3, -HH - 44, HW + 3, HH + 3], tegn: tegnTunnel(side) });
-  for (const side of [0, 3] as const) ud.push({ navn: `tunnel-fjeld-${side}`, boks: [-HW - 12, -HH - 44, HW + 12, HH + 12], tegn: tunnelFjeld(side) });
+  for (const side of [0, 2, 4, 6] as const) ud.push({ navn: `tunnel-${side}`, boks: [-HW - 3, -HH - 44, HW + 3, HH + 3], tegn: tegnTunnel(side) });
+  for (const side of [0, 6] as const) ud.push({ navn: `tunnel-fjeld-${side}`, boks: [-HW - 12, -HH - 44, HW + 12, HH + 12], tegn: tunnelFjeld(side) });
   return ud;
 }
 

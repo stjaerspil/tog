@@ -10,7 +10,7 @@
  */
 import Phaser from 'phaser';
 import type { Kort } from '../core/kort';
-import { DK, DR, modsat, type Side, type Spor } from '../core/spor';
+import { afstand, DK, DR, type Side, type Spor } from '../core/spor';
 import { sporslags } from '../core/sporTerraen';
 import { punkt, type Tog } from '../core/tog';
 import { tileToScreen } from './iso';
@@ -43,15 +43,17 @@ function polygon(g: Phaser.GameObjects.Graphics, pkt: P[], fyld: number, streg?:
   }
 }
 
-/** Hvor håndtaget står: så langt fra skiftets midte (i tern) mod den side, der ikke har spor. */
+/** Hvor håndtaget står: så langt fra skiftets midte (i tern) til siden, væk fra grenen. */
 export const HAANDTAG_UD = 0.42;
 
-/** Midten af sporskiftets håndtag i ternenes tal. */
+/** Midten af sporskiftets håndtag i ternenes tal: på tværs af stammen, på den side, der vender væk fra grenen. */
 export function haandtag(spor: Spor, k: number, r: number): { x: number; y: number } | null {
   const sk = spor.skifte(k, r);
   if (!sk) return null;
-  const tom = modsat(sk.gren);
-  return { x: k + DK[tom] * HAANDTAG_UD, y: r + DR[tom] * HAANDTAG_UD };
+  const tvaers = [((sk.stamme + 2) % 8) as Side, ((sk.stamme + 6) % 8) as Side];
+  const tom = afstand(tvaers[0], sk.gren) >= afstand(tvaers[1], sk.gren) ? tvaers[0] : tvaers[1];
+  const l = Math.hypot(DK[tom], DR[tom]);
+  return { x: k + (DK[tom] / l) * HAANDTAG_UD, y: r + (DR[tom] / l) * HAANDTAG_UD };
 }
 
 /** Sporet: et stykke fra billedarket (sporTegning.ts) på hvert tern med spor, som jorden, og håndtag og tunneler. */
@@ -143,7 +145,7 @@ export class SporLag {
   /** Pilen, der viser vejen fra stammen, og håndtaget ved siden af sporet, der læner sig til samme side. */
   private skifte(spor: Spor, k: number, r: number): void {
     const sk = spor.skifte(k, r)!;
-    const ud: Side = sk.modGrenen ? sk.gren : modsat(sk.stamme);
+    const ud: Side = sk.modGrenen ? sk.gren : sk.hoved;
     const pkt = (t: number) => {
       const q = punkt(spor, { k, r, ind: sk.stamme, ud, t });
       return { ...q, s: tileToScreen(q.x, q.y) };

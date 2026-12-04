@@ -52,10 +52,10 @@ describe('Spor', () => {
     expect(Spor.laes({ n: 8, tern: [[1, 1, 2]] }, 8)).toBeNull(); // naboen forbinder ikke tilbage
     expect(Spor.laes({ n: 8, tern: [[0, 0, 1], [0, 1, 4]] }, 8)).toBeNull(); // ud over kanten
     expect(Spor.laes({ n: 8, tern: [[1, 1, 7]] }, 8)).toBeNull(); // tre forbindelser uden naboer
-    // et sporskifte (nord, øst, syd) med stammen i grenen (øst) er gået i stykker
+    // et sporskifte (nord, øst, syd) med stammen, hvor der intet spor er, er gået i stykker
     const skifte = (m: number) => ({ n: 8, tern: [[3, 3, m], [3, 2, 4], [4, 3, 8], [3, 4, 1]] });
     expect(Spor.laes(skifte(7), 8)).not.toBeNull();
-    expect(Spor.laes(skifte(7 | (OE << 4)), 8)).toBeNull();
+    expect(Spor.laes(skifte(7 | (3 << 4)), 8)).toBeNull(); // det gamle format: stammen i vest, hvor der intet spor er
     expect(Spor.laes({ n: 8, tern: [[3, 2, 4 | 64], [3, 3, 1]] }, 8)).toBeNull(); // skiftebits på et almindeligt stykke
     expect(Spor.laes({ n: 8, tern: [[9, 1, 2]] }, 8)).toBeNull();
     expect(Spor.laes({ n: 8, tern: [[1, 1, 2], [2, 1, 8]] }, 8, (k) => k !== 2)).toBeNull(); // på vand
@@ -221,7 +221,7 @@ describe('Et træk med fingeren', () => {
     const a = traek(new Spor(12), [[5, 2], [5, 3], [5, 4], [5, 5], [6, 5], [7, 5]]);
     expect(a.sider(5, 5)).toEqual([N, OE]);
     const s = traek(a, lige([5, 5], [5, 8]));
-    expect(s.skifte(5, 5)).toEqual({ gren: OE, stamme: N, modGrenen: false });
+    expect(s.skifte(5, 5)).toMatchObject({ gren: OE, stamme: N, modGrenen: false });
     helt(s);
   });
 
@@ -250,7 +250,7 @@ describe('Et træk med fingeren', () => {
     let s = traek(a, [[5, 5], [6, 5], [7, 5], [7, 4]]);
     s.skift(5, 5);
     s = traek(s, lige([5, 2], [5, 8]));
-    expect(s.skifte(5, 5)).toEqual({ gren: OE, stamme: S, modGrenen: true });
+    expect(s.skifte(5, 5)).toMatchObject({ gren: OE, stamme: S, modGrenen: true });
     helt(s);
   });
 
@@ -260,7 +260,7 @@ describe('Et træk med fingeren', () => {
     s.skift(5, 5);
     s.fjern(6, 5);
     expect(s.sider(5, 5)).toEqual([N, S]);
-    expect(s.gem().tern.every(([, , m]) => m < 16)).toBe(true);
+    expect(s.gem().tern.every(([, , m]) => m < 256)).toBe(true);
     helt(s);
   });
 

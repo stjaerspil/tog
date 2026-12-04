@@ -1,12 +1,12 @@
 /**
  * Tegningerne af sporet: træskinner som Brio (planens afsnit 11, punkt 5), et lyst træstykke pr. tern med to
- * riller, og en rød stopklods ved en ende. Der er ti stykker: seks med to forbindelser (to lige og fire sving) og
- * fire ender. De tegnes én gang på billedarket (tegninger.ts) og lægges på kortet som jorden, så de koster intet at vise.
+ * riller, og en rød stopklods ved en ende. Stykkerne går mellem ternets otte sider (fire lige sider og fire hjørner,
+ * så sporet også kan gå skråt): ender, lige stykker, sving, krydsninger og sporskifter. De tegnes én gang på billedarket (tegninger.ts) og lægges på kortet som jorden, så de koster intet at vise.
  *
  * Formen regnes i ternenes tal langs midterlinjen (de samme stykker, toget kører på, core/tog.ts) og vises
  * isometrisk, så sving og lige stykker passer til kortet.
  */
-import { Spor, SIDER } from '../core/spor';
+import { DK, DR, gyldig, modsat, SIDER, skifteVeje, Spor, type Side } from '../core/spor';
 import { punkt } from '../core/tog';
 import { tileToScreen } from './iso';
 
@@ -58,9 +58,7 @@ const STEN = '#a7a093';
 const STEN_LYS = '#c4beb2';
 const HUL = '#2b2420';
 
-type Side = 0 | 1 | 2 | 3;
-const sider = (maske: number): Side[] => SIDER.filter((x) => maske & (1 << x)) as Side[];
-const modsat = (s: Side): Side => ((s + 2) % 4) as Side;
+const sider = (maske: number): Side[] => SIDER.filter((x) => maske & (1 << x));
 
 /** Midterlinjen gennem ternet fra ind til ud (en ende: fra siden ind til midten), i ternenes tal med midten i (0, 0). */
 function midte(ind: Side, ud: Side | null): { x: number; y: number; rx: number; ry: number }[] {
@@ -85,21 +83,21 @@ function skinner(c: CanvasRenderingContext2D, veje: ReturnType<typeof midte>[]):
   }
 }
 
-/** Alle almindelige stykker: forbindelserne som bits (1 nord, 2 øst, 4 syd, 8 vest), en, to eller fire forbindelser. */
-export const SPOR_STYKKER: number[] = Array.from({ length: 16 }, (_, m) => m).filter((m) => [1, 2, 4].includes(sider(m).length));
+/** Alle bits med otte sider. */
+const MASKER = Array.from({ length: 256 }, (_, m) => m);
+
+/** Alle almindelige stykker: forbindelserne som bits (bit s for siden s), en ende, to forbindelser eller en krydsning. */
+export const SPOR_STYKKER: number[] = MASKER.filter((m) => sider(m).length !== 3 && gyldig(m));
 
 /** Broerne: et stykke med en eller to forbindelser over vand. */
 export const BRO_STYKKER: number[] = SPOR_STYKKER.filter((m) => sider(m).length <= 2);
 
-/** Sporskifterne: hver af de fire former med tre forbindelser og hver af de to sider, stammen kan ligge i. */
-export const SKIFTE_STYKKER: { maske: number; stamme: Side }[] = Array.from({ length: 16 }, (_, m) => m)
-  .filter((m) => sider(m).length === 3)
-  .flatMap((m) => {
-    const gren = modsat(SIDER.find((x) => !(m & (1 << x))) as Side);
-    return sider(m)
-      .filter((x) => x % 2 !== gren % 2)
-      .map((stamme) => ({ maske: m, stamme }));
-  });
+/** Sporskifterne: hver form med tre forbindelser og hver side, stammen kan ligge i. */
+export const SKIFTE_STYKKER: { maske: number; stamme: Side }[] = MASKER.filter((m) => sider(m).length === 3).flatMap((m) =>
+  sider(m)
+    .filter((st) => skifteVeje(m, st))
+    .map((stamme) => ({ maske: m, stamme })),
+);
 
 /** Tegn stykket med forbindelserne `maske` (en, to eller fire) med ternets midte i (0, 0). */
 export function tegnSpor(maske: number): (c: CanvasRenderingContext2D) => void {
@@ -107,7 +105,7 @@ export function tegnSpor(maske: number): (c: CanvasRenderingContext2D) => void {
     const ss = sider(maske);
     if (ss.length === 4) {
       // En krydsning: to lige stykker over hinanden.
-      skinner(c, [midte(0, 2), midte(1, 3)]);
+      skinner(c, [midte(ss[0], modsat(ss[0])), midte(ss[1], modsat(ss[1]))]);
       return;
     }
     const m = midte(ss[0], ss[1] ?? null);
@@ -129,11 +127,11 @@ export function tegnSpor(maske: number): (c: CanvasRenderingContext2D) => void {
   };
 }
 
-/** Et sporskifte: det lige stykke fra stammen og svinget fra stammen ud ad grenen. */
+/** Et sporskifte: vejen lige ud fra stammen og vejen fra stammen ud ad grenen. */
 export function tegnSkifte(maske: number, stamme: Side): (c: CanvasRenderingContext2D) => void {
   return (c) => {
-    const gren = modsat(SIDER.find((x) => !(maske & (1 << x))) as Side);
-    skinner(c, [midte(stamme, modsat(stamme)), midte(stamme, gren)]);
+    const { hoved, gren } = skifteVeje(maske, stamme)!;
+    skinner(c, [midte(stamme, hoved), midte(stamme, gren)]);
   };
 }
 
@@ -176,11 +174,11 @@ export function tegnBro(maske: number): (c: CanvasRenderingContext2D) => void {
  */
 export function tegnTunnel(side: Side): (c: CanvasRenderingContext2D) => void {
   return (c) => {
-    const SX = [0, 0.5, 0, -0.5][side];
-    const SY = [-0.5, 0, 0.5, 0][side];
+    const SX = DK[side] / 2;
+    const SY = DR[side] / 2;
     // Langs kanten.
-    const ex = side % 2 === 0 ? 1 : 0;
-    const ey = side % 2 === 0 ? 0 : 1;
+    const ex = DR[side] !== 0 ? 1 : 0;
+    const ey = DR[side] !== 0 ? 0 : 1;
     const bue = (w: number, h0: number, h1: number): P[] => {
       const ud: P[] = [iso(SX - ex * w, SY - ey * w, 0)];
       for (let i = 0; i <= 12; i++) {
@@ -197,4 +195,4 @@ export function tegnTunnel(side: Side): (c: CanvasRenderingContext2D) => void {
 }
 
 /** Siderne nord og vest vender væk fra kameraet: en tunnelåbning dér ses bagfra, bag bjerget. */
-export const bagside = (side: Side): boolean => side === 0 || side === 3;
+export const bagside = (side: Side): boolean => side === 0 || side === 6;

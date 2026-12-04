@@ -73,8 +73,8 @@ describe('sporLinje', () => {
     expect(s.erSkifte(4, 1)).toBe(true);
     expect(s.sider(4, 1).sort()).toEqual([OE, S, V]);
     // Det gamle spor er helt.
-    expect(s.maske(3, 1) & 0xf).toBe(bit(OE, V));
-    expect(s.maske(5, 1) & 0xf).toBe(bit(OE, V));
+    expect(s.maske(3, 1) & 0xff).toBe(bit(OE, V));
+    expect(s.maske(5, 1) & 0xff).toBe(bit(OE, V));
   });
 
   it('en streg lige hen over et spor giver en krydsning', () => {
