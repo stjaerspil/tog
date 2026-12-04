@@ -4,7 +4,7 @@
  */
 import Phaser from 'phaser';
 import './style.css';
-import { startTop } from './portal';
+import { NO_PLAYER, startTop, type Mig } from './portal';
 import { KortScene, type KortStatus } from './render/KortScene';
 import { alleVektorer, hentBilleder } from './render/billedark';
 import { SKALA } from './render/tegninger';
@@ -18,23 +18,36 @@ import { Spil } from './ui/spil';
 import { lydspiller } from './ui/lydspiller';
 import { musik } from './ui/musik';
 import { Lydlandskab } from './ui/lydbillede';
+import { KortMappe } from './ui/kortmappe';
+import { mineKort } from './core/kortmappe';
+import { TOGKORT_BYER } from './core/byer';
 import type { Lydkilde } from './core/lydbillede';
 
 // Safari må ikke zoome hele siden (knib eller dobbelttryk) eller vise sin egen menu. Kortet zoomer selv.
 for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu']) {
   document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 }
-// Ingen berøring må rulle eller skubbe siden.
-document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+// Ingen berøring må rulle eller skubbe siden. Kun burgermenuen og mappen med kort må rulle, hvis de er for lange
+// (fx på en telefon på langs).
+document.addEventListener('touchmove', (e) => (e.target as Element | null)?.closest?.('.mappe-panel, .st-panel') || e.preventDefault(), { passive: false });
 
 /** Er burgermenuen åben? */
 let menuAaben = false;
 
+const lager = browserStore();
+/** Hvem spiller (svaret fra portalen). */
+let migNu: Mig = NO_PLAYER;
+/** Gem kortet, mine kort og send til Borgmesteren (punkter i burgermenuen). */
+const mappe = new KortMappe(lager, () => ({ kort: scene().kort, byer: TOGKORT_BYER }));
+
 /** Hvem spiller? Sporet gemmes pr. profil. Uden svar fra portalen spilles der som gæst. */
 const migKlar = startTop().then((mig) => {
+  migNu = mig;
   document.body.dataset.player = mig.player?.id ?? '';
   // Musikken er et punkt i burgermenuen, under lyden.
   musik.lavPunkt();
+  // Gem, mine kort og send til Borgmesteren ligger under musikken.
+  mappe.start(mig);
   // Svarede portalen først efter ventetiden, startes spillet igen med profilens eget spor.
   if (spil && spil.spiller !== (mig.player?.id ?? null)) startSpil();
 });
@@ -114,7 +127,6 @@ game.events.on(Phaser.Core.Events.POST_RENDER, () => {
 
 const scene = () => game.scene.getScene('kort') as KortScene;
 
-const lager = browserStore();
 let spil: Spil | null = null;
 
 /** Musikken og valget af den følger profilen (gemt pr. spiller). */
@@ -154,10 +166,13 @@ game.events.once('tog-ready', () => {
 function startSpil(): void {
   const vaerktoej = spil?.vaerktoej;
   spil?.luk();
+  // Kommer barnet fra login efter et tryk på gem eller send, bliver gæstens kort barnets kort først.
+  const efterLogin = document.body.dataset.player ? mappe.foerSpil(migNu) : null;
   spil = new Spil(scene(), document.querySelector<HTMLElement>('.stage')!, lager, document.body.dataset.player || null);
   if (vaerktoej !== undefined) spil.vaelg(vaerktoej, false);
   spil.pause = menuAaben;
   document.body.dataset.spil = '1';
+  efterLogin?.();
 }
 
 /** Et punkt i verden (designets pixel) som et punkt på siden (CSS-pixel). */
@@ -223,6 +238,8 @@ declare global {
       } | null;
       /** Byg en station på ternet (som et tryk med station-knappen). */
       saetStation: (kol: number, raek: number) => boolean;
+      /** Mappen med mine kort: det sidste, der skete, og hvor mange kort der er gemt. */
+      mappe: () => { sidste: string; mine: number };
       /** Lad tiden gå (sekunder) med det samme. */
       spol: (sekunder: number) => void;
       lyde: () => string[];
@@ -311,6 +328,7 @@ window.tog = {
     };
   },
   saetStation: (k, r) => spil?.bygStation(k, r) ?? false,
+  mappe: () => ({ sidste: mappe.sidste, mine: mineKort(lager, document.body.dataset.player || null).length }),
   spol: (sek) => {
     for (let t = 0; t < sek; t += 0.05) spil?.tik(0.05);
   },
