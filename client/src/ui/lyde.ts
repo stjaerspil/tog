@@ -55,6 +55,14 @@ export const LYDE = {
   saet: { dele: [tone(220, 0.12, 'triangle', 0.15, 140)], pause: 60 },
   /** Toget fløjter (to toner, som et damptog). */
   floejt: { dele: [tone(784, 0.55, 'sine', 0.12, 760), tone(988, 0.55, 'sine', 0.1, 950), stoej(0.5, 0.03, 5000)], pause: 400 },
+  // byer og stationer
+  /** Toget holder ved en station: en klokke, der ringer to gange. */
+  station: { dele: [tone(1320, 0.3, 'sine', 0.12, 1300), tone(1760, 0.2, 'sine', 0.05), tone(1320, 0.35, 'sine', 0.12, 1300, 0.3), tone(1760, 0.25, 'sine', 0.05, 1760, 0.3)], pause: 600 },
+  /** Passagerer er kommet frem: en glad lille fanfare. */
+  frem: { dele: [523, 659, 784, 1047].map((f, i) => tone(f, i === 3 ? 0.35 : 0.13, 'triangle', 0.16, f, i * 0.11)), pause: 500 },
+  /** En passager stiger på toget. */
+  paa: { dele: [tone(440, 0.09, 'triangle', 0.14, 700)], pause: 90 },
+
   /** Toget løftes af sporet. */
   puf: { dele: [stoej(0.18, 0.12, 700)], pause: 90 },
 } satisfies Record<string, Lyd>;

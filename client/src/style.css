@@ -109,6 +109,21 @@ body {
   }
 }
 
+/* Smal telefon på højkant: fire knapper skal kunne stå på en række, stadig over 64 punkter. */
+@media (max-width: 440px) {
+  .vaerktoej .knap {
+    width: 72px;
+    height: 72px;
+  }
+  .vaerktoej .knap img {
+    width: 48px;
+    height: 48px;
+  }
+  .vaerktoej {
+    gap: 10px;
+  }
+}
+
 /* Hammeren over enden af stregen: et tryk på den bygger sporet. Den følger kortet, så den står midt om sit punkt.
    Kopieret fra age-of-stjaer @ bdaf1cc (.rund.hammer og .ryst). */
 .knap.hammer {
