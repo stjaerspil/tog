@@ -443,6 +443,15 @@ export class Spil {
     lydspiller.spil('plop');
   }
 
+  /** Byg en lige streg fra ternet a mod b med det samme, som streg og hammer (til målinger og browsertests). */
+  bygStreg(net: Net, a: Tern, b: Tern): boolean {
+    const l = this.stregI(net, a, { x: b[0], y: b[1] });
+    if (!kanBygges(l)) return false;
+    if (net === 'vej') this.nyVej(l.spor);
+    else this.nytSpor(l.spor);
+    return true;
+  }
+
   /** Stregen, der venter på hammeren (til browsertestene). */
   linjeNu(): { net: Net; tern: [number, number][]; ok: number } | null {
     const l = this.linje;

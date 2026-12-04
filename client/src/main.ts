@@ -231,6 +231,8 @@ declare global {
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
       saetTog: (kol: number, raek: number) => boolean;
+      /** Byg en lige streg af spor eller vej fra et tern mod et andet (som streg og hammer). */
+      bygStreg: (net: 'spor' | 'vej', fra: [number, number], til: [number, number]) => boolean;
       /** Sæt et tog mere fra kataloget på sporet. */
       nytTog: (kol: number, raek: number, type: string, vogne: number) => boolean;
       /** Byerne, stationerne og passagererne (fase 2). */
@@ -327,6 +329,7 @@ window.tog = {
     return skaerm(p.x, p.y);
   },
   saetTog: (k, r) => spil?.saetTog(k, r) ?? false,
+  bygStreg: (net, fra, til) => spil?.bygStreg(net, fra, til) ?? false,
   nytTog: (k, r, type, vogne) => spil?.nytTog(k, r, type as TogType, vogne) ?? false,
   passagerer: () => {
     if (!spil) return null;

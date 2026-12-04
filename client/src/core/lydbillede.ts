@@ -3,6 +3,7 @@
  * Web Audio her, kun regning, så det kan testes. ui/lydbillede.ts spiller lydene.
  *
  * - Et damplokomotiv tøffer to gange pr. tern (stærk, svag), og hjulene siger klik-klak ved hver skinnesamling.
+ * - Kun de MAKS_TOG_LYD tog nærmest skærmen tøffer og klik-klakker. De andre høres kun, når de fløjter og pustes ud.
  * - Lyden kommer fra der, hvor toget er: til venstre eller højre, svagere uden for skærmen og når man zoomer ud.
  * - Inde i en tunnel er toget dæmpet, og det fløjter, når det kører ind. Når det stopper, siver damp ud.
  * - Naturen: fugle synger af og til, hvor der er græs og skov på skærmen, vinden suser svagt, og vand risler, hvor
@@ -50,6 +51,11 @@ export const TOEF_PR_TERN = 2;
 export const SKINNER_PR_TERN = 1;
 /** Filter for et tog i en tunnel. */
 export const TUNNEL_DAEMP = 450;
+/**
+ * Højst så mange tog tøffer og klik-klakker ad gangen: de nærmeste. Flere lyder ikke af mere (det bliver bare larm),
+ * men hver lyd koster, og med mange tog på et stort kort hakkede lyden på en iPad.
+ */
+export const MAKS_TOG_LYD = 3;
 /** Sekunder mellem fuglene (fra og til). */
 export const FUGLE_PAUSE: readonly [number, number] = [3, 9];
 
@@ -91,6 +97,15 @@ export class Lydbillede {
     const haendelser: Haendelse[] = [];
     const zoom = zoomStyrke(udsyn.zoom);
     const set = new Set<number | string>();
+    // De tog, der høres: de MAKS_TOG_LYD stærkeste (nærmest skærmen). Et tog i en tunnel tæller lidt mindre.
+    const styrkeAf = (k: Lydkilde) => naerhed(k.sx, k.sy) * (k.iTunnel ? 0.7 : 1);
+    const hoeres = new Set(
+      [...kilder]
+        .filter((k) => k.fart > 0)
+        .sort((a, b) => styrkeAf(b) - styrkeAf(a))
+        .slice(0, MAKS_TOG_LYD)
+        .map((k) => k.id),
+    );
     for (const k of kilder) {
       set.add(k.id);
       let t = this.tog.get(k.id);
@@ -106,10 +121,10 @@ export class Lydbillede {
         const foer = t.toef;
         t.toef += k.fart * dt * TOEF_PR_TERN;
         // Højst ét tøf pr. billede, også hvis et billede var langt.
-        if (Math.floor(t.toef) > Math.floor(foer)) lyd(Math.floor(t.toef) % 2 === 0 ? 'toef' : 'toef2');
+        if (Math.floor(t.toef) > Math.floor(foer) && hoeres.has(k.id)) lyd(Math.floor(t.toef) % 2 === 0 ? 'toef' : 'toef2');
         const s0 = t.skinne;
         t.skinne += k.fart * dt * SKINNER_PR_TERN;
-        if (Math.floor(t.skinne) > Math.floor(s0)) lyd('skinne', styrke * 0.8);
+        if (Math.floor(t.skinne) > Math.floor(s0) && hoeres.has(k.id)) lyd('skinne', styrke * 0.8);
       }
       // Toget kører ind i en tunnel: det fløjter (uden dæmpning, så det kan høres udenfor).
       if (k.iTunnel && !t.iTunnel && k.fart > 0 && styrke > 0.02) haendelser.push({ lyd: 'floejt', styrke: styrke / 0.7, pan });
