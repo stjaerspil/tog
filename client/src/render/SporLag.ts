@@ -65,6 +65,8 @@ export class SporLag {
   private ting: Phaser.GameObjects.GameObject[] = [];
   /** Spøgelsessporet: grønne og røde felter under en streg, der endnu ikke er bygget. */
   private readonly spoegelse: Phaser.GameObjects.Graphics;
+  /** Tern, hvor broen er en færgerute (core/faerge.ts): her tegnes intet spor, kun vand og færgen. */
+  faerge: (k: number, r: number) => boolean = () => false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -121,6 +123,7 @@ export class SporLag {
           }
           continue;
         }
+        if (slags === 'bro' && this.faerge(k, r)) continue;
         const sk = spor.skifte(k, r);
         const navn = sk ? `skifte-${m}-${sk.stamme}` : slags === 'bro' ? `bro-${m}` : `spor-${m}`;
         const f = RAMMER.get(navn);

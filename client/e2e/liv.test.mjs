@@ -26,7 +26,7 @@ describe('dyr og både på kortet', () => {
       await page.evaluate(() => window.tog.kig(25, 23));
       await trykPaaKnap(page, f, 'liv');
       assert.equal(await page.locator('.katalog').isVisible(), true);
-      assert.equal(await page.locator('.katalog [data-art]').count(), 15);
+      assert.equal(await page.locator('.katalog [data-art]').count(), 16, '13 dyr, 2 både og landingsbanen');
       await screenshot(page, 'liv-katalog-ipad');
 
       // Et tryk på T-rex i kataloget og så på kortet.

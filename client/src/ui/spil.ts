@@ -9,6 +9,8 @@
  *   ringer, og bommene går ned, mens bilerne venter (core/vej.ts og core/bomme.ts).
  * - Viskelæderet: én finger fjerner spor og vej, hvor den går.
  * - Tog-knappen: et tryk på sporet sætter toget dér (der er ét tog). Én finger flytter kortet.
+ * - Et tryk på en lige bro gør den til en færgerute: toget venter ved kajen, til færgen kommer, og færgen sejler det
+ *   over. Et tryk mere gør den til en bro igen (core/faerge.ts).
  * - Liv-knappen: et katalog med dyr, dinosaurer og både, som barnet trækker ud på kortet (ui/liv.ts).
  * - Et tryk på toget får det til at fløjte og stoppe, og et tryk mere får det til at køre igen.
  * - Station-knappen (fase 2): et tryk på et lige spor tæt ved en by bygger byens station. Ved byer med station kommer
@@ -37,6 +39,9 @@ import { haandtag, SporLag, TogLag } from '../render/SporLag';
 import { VejLag } from '../render/VejLag';
 import { lydspiller } from './lydspiller';
 import { LivSpil } from './liv';
+import { Faerger } from '../core/faerge';
+import { FaergeLag } from '../render/FaergeLag';
+import { vognDybde } from '../render/dybde';
 import { underlag } from '../core/liv';
 
 export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog' | 'station' | 'liv';
@@ -104,6 +109,11 @@ export class Spil {
   private sagdeNej = false;
   private readonly sporLag: SporLag;
   private readonly togLag: TogLag;
+  /** Broer, der er gjort til færgeruter med et tryk (core/faerge.ts). */
+  faerger: Faerger;
+  private readonly faergeLag: FaergeLag;
+  private readonly faergeNoegle: string;
+  private readonly vand: (k: number, r: number) => boolean;
   private readonly vejLag: VejLag;
   /** Dyrene og bådene, barnet har sat ud (ui/liv.ts). */
   readonly liv: LivSpil;
@@ -131,8 +141,8 @@ export class Spil {
     this.stationNoegle = storageKey(spiller, 'stationer');
     const kort = scene.kort;
     const terraen = kanLigge(kort);
-    // Ingen spor gennem byernes huse.
-    this.kanLigge = (k, r) => terraen(k, r) && !byPaa(this.byer, k, r);
+    // Ingen spor gennem byernes huse eller på en landingsbane (ui/liv.ts).
+    this.kanLigge = (k, r) => terraen(k, r) && !byPaa(this.byer, k, r) && !this.liv?.paaBane(k, r);
     this.maaStation = (k, r) => kort.indenfor(k, r) && sporslags(kort.hent(k, r)) === 'jord';
     this.kanSkifte = kanSkifte(kort);
     this.kanSkraa = kanSkraa(kort);
@@ -141,7 +151,8 @@ export class Spil {
     // Spor, der blev lagt, før byerne kom, fjernes, hvor husene står.
     for (const b of this.byer) for (const [k, r] of byTern(b)) this.spor.fjern(k, r);
     this.vejNoegle = storageKey(spiller, 'vej');
-    this.vejKanLigge = vejKanLigge(kort);
+    const vejLigger = vejKanLigge(kort);
+    this.vejKanLigge = (k, r) => vejLigger(k, r) && !this.liv?.paaBane(k, r);
     const graes = vejKanLigge(kort, []);
     const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, graes, graes);
     // Veje, der blev lagt, før byerne kom, fjernes, hvor husene står.
@@ -155,6 +166,12 @@ export class Spil {
     this.byLag = new ByLag(scene, this.byer);
     this.byLag.tegnStationer(this.spor, this.passagerer);
     this.togLag = new TogLag(scene);
+    this.vand = (k, r) => kort.indenfor(k, r) && (kort.hent(k, r) === 'vand' || kort.hent(k, r) === 'vadested');
+    this.faergeNoegle = storageKey(spiller, 'faerger');
+    this.faerger = Faerger.laes(load(lager, this.faergeNoegle, null), this.spor, this.vand);
+    this.faergeLag = new FaergeLag(scene);
+    this.sporLag.faerge = (k, r) => this.faerger.erFaerge(k, r);
+    this.faergeLag.tegnKajer(this.faerger.ruter);
     this.sporLag.tegn(this.spor);
     this.nyeVeje();
 
@@ -178,7 +195,7 @@ export class Spil {
       const t = kort.hent(k, r);
       const u = t === 'graes' ? 'jord' : t === 'vand' || t === 'vadested' ? 'vand' : null;
       return u !== null && underlag(art).includes(u);
-    });
+    }, (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'graes' && !this.spor.harSpor(k, r) && !this.vej.harSpor(k, r) && !byPaa(this.byer, k, r));
 
     scene.events.on('update', this.opdater);
     scene.game.events.on('tog-tryk', this.tryk);
@@ -267,7 +284,7 @@ export class Spil {
           // Et tryk uden træk: stregen, der ventede, forsvinder. Rammer trykket toget, fløjter det, rammer det et
           // køretøj, dytter det, ellers skifter et sporskifte vej.
           this.linje = null;
-          if (!this.trykPaaToget(wx, wy) && !this.trykPaaBil(wx, wy)) this.trykPaaSkifte(wx, wy);
+          if (!this.trykPaaToget(wx, wy) && !this.trykPaaBil(wx, wy) && !this.trykPaaSkifte(wx, wy)) this.trykPaaBro(wx, wy);
           vis();
         }
         this.ventende = null;
@@ -418,6 +435,9 @@ export class Spil {
       this.passagerer.tomToget();
       lydspiller.spil('puf');
     }
+    this.faerger.tilpas(this.spor, this.vand);
+    this.faergeLag.tegnKajer(this.faerger.ruter);
+    save(this.lager, this.faergeNoegle, this.faerger.gem());
     this.sporLag.tegn(this.spor);
     save(this.lager, this.noegle(), this.spor.gem());
     if (this.passagerer.tilpas(this.spor).length > 0) this.gemStationer();
@@ -473,6 +493,7 @@ export class Spil {
     if (this.vaerktoej === 'liv') return void this.liv.saet(wx, wy);
     if (this.liv.tryk(wx, wy)) return;
     if (this.trykPaaSkifte(wx, wy)) return;
+    if (this.trykPaaBro(wx, wy)) return;
     if (this.vaerktoej !== 'tog') return;
     const tog = Tog.paa(this.spor, Math.round(t.x), Math.round(t.y));
     if (!tog) return void lydspiller.spil('forkert');
@@ -535,6 +556,18 @@ export class Spil {
     return true;
   }
 
+  /** Rammer trykket en lige bro (eller en færgerute), skifter den mellem bro og færge. */
+  private trykPaaBro(wx: number, wy: number): boolean {
+    const t = screenToTile(wx, wy);
+    const ny = this.faerger.skift(this.spor, t.col, t.row, this.vand);
+    if (!ny) return false;
+    lydspiller.spil(ny === 'faerge' ? 'tut' : 'klonk');
+    this.faergeLag.tegnKajer(this.faerger.ruter);
+    this.sporLag.tegn(this.spor);
+    save(this.lager, this.faergeNoegle, this.faerger.gem());
+    return true;
+  }
+
   /** Er vognen i en tunnel (og kan ikke ses)? */
   vognSkjult(x: number, y: number): boolean {
     return this.iTunnel(Math.round(x), Math.round(y));
@@ -563,8 +596,15 @@ export class Spil {
   tik(dt: number): void {
     const d = Math.min(dt, 0.1);
     this.passagerer.tik(d);
-    const ved = this.tog?.opdater(this.spor, d, (k, r) => !!this.passagerer.stationPaa(k, r));
+    // Toget venter ved kajen, til færgen er der (core/faerge.ts).
+    const togPaa = this.tog ? this.tog.vogne(this.spor).map((v) => punkt(this.spor, v)) : [];
+    const [maa] = this.faerger.opdater(d, [togPaa]);
+    const ved = maa ? this.tog?.opdater(this.spor, d, (k, r) => !!this.passagerer.stationPaa(k, r)) : null;
     if (ved) this.vedStation(ved[0], ved[1]);
+    // Færgen er under vognene, der står på den.
+    this.faergeLag.tegn(this.faerger, d, (c) =>
+      Math.min(vognDybde(c.x, c.y), ...togPaa.filter((v) => Math.hypot(v.x - c.x, v.y - c.y) < 2).map((v) => vognDybde(v.x, v.y))),
+    );
     const farver = this.passagerer.iToget.map((p) => this.byLag.farveTil(p.til));
     this.togLag.tegn(this.spor, this.tog, this.iTunnel, farver);
     this.byLag.opdater(this.spor, this.passagerer, d);
@@ -615,6 +655,7 @@ export class Spil {
     this.togLag.fjern();
     this.byLag.fjern();
     this.vejLag.fjern();
+    this.faergeLag.fjern();
     this.liv.luk();
     this.rod.remove();
   }
