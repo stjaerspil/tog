@@ -373,3 +373,187 @@ body {
     height: 50px;
   }
 }
+
+/* ---------- Mine kort og send til Borgmesteren (ui/kortmappe.ts): billeder, ingen tekst, knapper mindst 64 punkter. ---------- */
+.mappe {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(29, 53, 87, 0.55);
+}
+.mappe-panel {
+  position: relative;
+  box-sizing: border-box;
+  width: min(94vw, 980px);
+  max-height: 92vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 88px 20px 20px;
+  border-radius: 28px;
+  background: #fffaf0;
+  box-shadow: var(--skygge);
+}
+.mappe-gitter {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 16px;
+}
+.mappe-overskrift {
+  margin: 20px 0 10px;
+  font-size: 48px;
+  line-height: 64px;
+  text-align: center;
+}
+.mappe-knap,
+.mappe-billede {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  border: 4px solid #fff;
+  background: #fff;
+  box-shadow: var(--skygge);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.08s;
+}
+.mappe-knap:active,
+.mappe-billede:active {
+  transform: translateY(3px) scale(0.97);
+}
+.mappe-ikon {
+  font-size: 40px;
+  line-height: 1;
+  pointer-events: none;
+}
+.mappe-luk {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+}
+.mappe-kort {
+  position: relative;
+  min-height: 110px;
+}
+.mappe-billede,
+.mappe-nyt {
+  width: 100%;
+  height: 100%;
+  min-height: 110px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #8fd15c;
+}
+.mappe-nyt {
+  background: #fff;
+  border: 4px dashed #8fd15c;
+}
+.mappe-nyt .mappe-ikon {
+  font-size: 56px;
+}
+.mappe-billede img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.mappe-slet {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+}
+.mappe-slet .mappe-ikon {
+  font-size: 30px;
+}
+.mappe-slet[data-klar='1'] {
+  background: #e8483d;
+  border-color: #e8483d;
+}
+.mappe-maerke,
+.mappe-hvem {
+  position: absolute;
+  top: -8px;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: var(--skygge);
+  font-size: 30px;
+  line-height: 52px;
+  text-align: center;
+  pointer-events: none;
+}
+.mappe-maerke {
+  right: -8px;
+}
+.mappe-hvem {
+  left: -8px;
+}
+
+/* En hilsen midt på skærmen et øjeblik: fx kortet, en pil og Borgmesterens hat. */
+.kort-hilsen {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 50;
+  display: flex;
+  gap: 18px;
+  padding: 22px 34px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: var(--skygge);
+  font-size: 72px;
+  line-height: 1;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: kort-hilsen 2.6s ease-out forwards;
+}
+@keyframes kort-hilsen {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@media (max-height: 500px) {
+  .mappe-panel {
+    max-height: 96vh;
+    padding-top: 84px;
+  }
+  .mappe-gitter {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .mappe-kort,
+  .mappe-billede,
+  .mappe-nyt {
+    min-height: 84px;
+  }
+  .kort-hilsen {
+    font-size: 56px;
+  }
+}

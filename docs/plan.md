@@ -206,3 +206,4 @@ Går forud for teksten ovenfor, hvor de to er uenige.
 - 4/12: Tog er indtil videre ren sandkasse: ingen mål, missioner, point eller penge.
 - 4/12: Landingsbane i liv-kataloget: et tryk på græsset lægger en bane (6 tern), og to fly skiftes til at starte, flyve en runde og lande. Et tryk på en lige bro gør den til en færge: toget venter ved kajen, færgen henter det og sejler det over, og et tryk mere gør den til en bro igen.
 - 4/12: Ingen varemærker i spillet: tog-typen hedder `trae` (trætog), tegnet som et legetøjstog af lyst træ med grønt lokomotiv.
+- 4/12: Martin vil have, at et barn med login kan gemme sit kort og sende det til Borgmesteren (Martin som admin). Gem, mine kort og send ligger i burgermenuen (docs/kort-til-borgmesteren.md). Indsendte kort godkendes i portalens admin. Præmien er ikke afklaret, så der er ingen præmielogik.

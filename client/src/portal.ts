@@ -47,7 +47,15 @@ export const NO_PLAYER: Mig = { loggedIn: false, player: null, roles: [] };
 
 declare global {
   interface Window {
-    Stjaer?: { portal: string; mig(): Promise<Mig>; logInd(): void; skiftSpiller(): void };
+    Stjaer?: {
+      portal: string;
+      mig(): Promise<Mig>;
+      logInd(): void;
+      skiftSpiller(): void;
+      hent(type?: string): Promise<{ items: unknown[] }>;
+      hentEn(id: string): Promise<{ data?: unknown }>;
+      gem(type: string, title: string, data: unknown, preview?: string): Promise<unknown>;
+    };
     StjaerTop?: {
       start(top: HTMLElement | null, valg?: { punkter?: MenuPunkt[] }): Promise<Mig>;
       punkt(def: MenuPunkt): PunktHaandtag;
@@ -99,4 +107,50 @@ export function menuPunkt(def: MenuPunkt): PunktHaandtag | null {
   } catch {
     return null;
   }
+}
+
+// ---------- Kort til Borgmesteren: portalens indholdslager (som de fælles baner i age-of-stjaer, fase 10) ----------
+
+/** En fejl fra portalen med HTTP-status (0: ingen forbindelse eller ingen SDK). */
+export class PortalFejl extends Error {
+  constructor(readonly status: number) {
+    super(`Portalen svarede ${status}`);
+  }
+}
+
+function sdk(): NonNullable<Window['Stjaer']> {
+  if (!window.Stjaer) throw new PortalFejl(0);
+  return window.Stjaer;
+}
+
+async function kald<T>(f: () => Promise<T>): Promise<T> {
+  try {
+    return await f();
+  } catch (e) {
+    const status = (e as { status?: unknown })?.status;
+    throw new PortalFejl(typeof status === 'number' ? status : 0);
+  }
+}
+
+/** Indhold af en type i portalen (godkendt fra alle og spillerens eget; admin ser alt), som portalen sender det. */
+export function hentIndhold(type: string): Promise<unknown[]> {
+  return kald(async () => (await sdk().hent(type)).items ?? []);
+}
+
+/** Ét element med data. */
+export function hentEtIndhold(id: string): Promise<unknown> {
+  return kald(async () => (await sdk().hentEn(id)).data);
+}
+
+/** Send noget nyt til portalen. Det venter på godkendelse hos admin. Giver portalens svar. */
+export function sendIndhold(type: string, titel: string, data: unknown, billede: string): Promise<unknown> {
+  return kald(() => sdk().gem(type, titel, data, billede));
+}
+
+/** Til portalens login (eller valg af spiller, hvis man er logget ind uden en), og tilbage til spillet bagefter. */
+export function logInd(mig: Mig): void {
+  const s = window.Stjaer;
+  if (!s) return;
+  if (mig.loggedIn) s.skiftSpiller();
+  else s.logInd();
 }
