@@ -19,7 +19,7 @@ export const KORT_TYPE = 'kort';
 /** Højst så mange kort i mappen (localStorage deles af alle spil på domænet og er lille). */
 export const MAKS_KORT = 12;
 /** Nøgler hos spilleren, der ikke er en del af kortet. */
-const IKKE_KORT = new Set(['musik', 'togkatalog', 'mine-kort']);
+const IKKE_KORT = new Set(['musik', 'togkatalog', 'mine-kort', 'pensel']);
 const GEMT_KORT = /^kort-[a-z0-9]{1,24}$/;
 const NAVN = /^[a-z0-9-]{1,32}$/;
 

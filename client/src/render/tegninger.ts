@@ -18,6 +18,7 @@ import type { Terraen } from '../core/kort';
 import type { Billede } from './billedark';
 import { TILE_H, TILE_W, tileToScreen } from './iso';
 import { BRO_STYKKER, SKIFTE_STYKKER, SPOR_STYKKER, tegnBro, tegnSkifte, tegnSpor, tegnTunnel } from './sporTegning';
+import { FJELD, FJELD_UDGAVER, tegnAakande, tegnDybtVand, tegnFjeld, tegnKlippeJord, tegnSiv, type FjeldHoejde } from './landskabTegning';
 import { OVERKOERSEL_STYKKER, tegnOverkoersel, tegnVej, VEJ_STYKKER } from './vejTegning';
 
 export const SKALA = 4;
@@ -257,6 +258,14 @@ function opskrifter(): Opskrift[] {
     { navn: 'lava-boble', boks: [-6, -6, 6, 6], tegn: lavaBoble },
     { navn: 'markoer', boks: TERN, tegn: markoer },
   );
+  // Landskabet tegnet igen (landskabTegning.ts): bjerge i tre højder, jorden under dem, dybt vand, siv og åkander.
+  for (const h of [1, 2, 3] as FjeldHoejde[]) {
+    const { w, h: H, d } = FJELD[h];
+    for (let v = 0; v < FJELD_UDGAVER; v++) ud.push({ navn: `fjeld-${h}-${v}`, boks: [-w - 6, -H - 6, w + 6, d + 8], tegn: tegnFjeld(h, v) });
+    for (const v of [0, 1] as const) ud.push({ navn: `klippe-${h}-${v}`, boks: TERN, tegn: tegnKlippeJord(h, v) });
+  }
+  for (const v of [0, 1] as const) ud.push({ navn: `vanddyb-${v}`, boks: TERN, tegn: tegnDybtVand(v) });
+  ud.push({ navn: 'siv', boks: [-16, -34, 16, 8], tegn: tegnSiv }, { navn: 'aakande', boks: [-16, -10, 14, 10], tegn: tegnAakande });
   ['#ffffff', '#ff8fb8', '#ffe14d', '#b48cff'].forEach((f, i) => ud.push({ navn: `blomst-${i}`, boks: [-7, -7, 7, 7], tegn: blomst(f) }));
   // Togets spor (Tog), der lægges fladt på jorden: ti stykker, krydsningen, sporskifterne og broerne.
   const SPOR_BOKS: [number, number, number, number] = [-HW - 3, -HH - 12, HW + 3, HH + 3];

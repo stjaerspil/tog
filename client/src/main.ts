@@ -190,6 +190,8 @@ declare global {
       zoom: (z: number) => void;
       tern: (kol: number, raek: number) => { x: number; y: number };
       kig: (kol: number, raek: number) => void;
+      /** Terrænet på et tern (eller null uden for kortet). */
+      terraen: (kol: number, raek: number) => string | null;
       /** Sporet som [kol, raek, sider] og toget, eller null før spillet er i gang. */
       spil: () => {
         vaerktoej: string | null;
@@ -208,6 +210,11 @@ declare global {
         vej: [number, number, number][];
         /** Køretøjerne på vejene: slags, midten i ternenes tal, og om de holder stille. */
         koeretoejer: { slags: string; x: number; y: number; holder: boolean }[];
+        /** Landskabets pensel: det, den maler, og størrelsen. */
+        maling: string;
+        pensel: number;
+        /** Vejbroerne: ternene, vippebro eller højbro, og hvor åben en vippebro er. */
+        broer: { tern: readonly (readonly [number, number])[]; type: string; aaben: number }[];
         /** Overkørslerne: tern, hvor langt nede bommene er (0 til 1), og om et tog er nær. */
         overkoersler: { k: number; r: number; nede: number; tog: boolean }[];
         /** Dyrene og bådene: art, stedet, hovedets retning, og om de ser på et tog. Og det valgte i kataloget. */
@@ -306,7 +313,14 @@ window.tog = {
       faerger: spil.faerger.liste.map(({ rute, c }) => ({ tern: rute.tern, c })),
       fly: spil.liv.fly().map(({ x, y, z, iLuften }) => ({ x, y, z, iLuften })),
       livBilleder: spil.liv.billeder,
+      maling: spil.maling,
+      pensel: spil.pensel,
+      broer: spil.broer.liste.map(({ tern, type, aaben }) => ({ tern, type, aaben })),
     };
+  },
+  terraen: (k, r) => {
+    const kort = scene().kort;
+    return kort.indenfor(k, r) ? kort.hent(k, r) : null;
   },
   sted: (x, y) => {
     const p = tileToScreen(x, y);

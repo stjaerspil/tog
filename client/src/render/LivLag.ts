@@ -131,7 +131,7 @@ export class LivLag {
   }
 
   /** Tegn alle (hvert billede). */
-  tegn(liv: Liv, dt: number, iVand: (x: number, y: number) => boolean): void {
+  tegn(liv: Liv, dt: number, iVand: (x: number, y: number) => boolean, underBro: (x: number, y: number) => boolean = () => false): void {
     this.tid += dt;
     const findes = new Set(liv.vaesner.map((v) => v.id));
     for (const [id, g] of this.g) {
@@ -146,7 +146,8 @@ export class LivLag {
       this.billeder.delete(id);
     }
     for (const v of liv.vaesner) {
-      if (erBaad(v.art)) this.baad(v);
+      // En båd under en højbro ses ikke (den sejler under broen).
+      if (erBaad(v.art)) this.baad(v, underBro(v.x, v.y));
       else this.dyr(v, iVand(v.x, v.y));
     }
   }
@@ -162,8 +163,10 @@ export class LivLag {
     return g;
   }
 
-  private baad(v: Vaesen): void {
+  private baad(v: Vaesen, skjult: boolean): void {
     const g = this.grafik(v);
+    g.setVisible(!skjult);
+    if (skjult) return;
     const hop = v.hop > 0 ? Math.sin((Math.PI * (HOP - v.hop)) / HOP) : 0;
     // Bådene vugger på bølgerne, og et tryk får dem til at gynge.
     const h = Math.sin(this.tid * 2.2 + v.id) * 1.2 + hop * 5;

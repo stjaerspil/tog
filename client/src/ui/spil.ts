@@ -8,6 +8,12 @@
  *   Hvor en vej går lige på tværs af et spor, er der en jernbaneoverkørsel: når toget kommer, blinker lysene, klokken
  *   ringer, og bommene går ned, mens bilerne venter (core/vej.ts og core/bomme.ts).
  * - Viskelæderet: én finger fjerner spor og vej, hvor den går.
+ * - Landskab-knappen (Martins ønske 4/12): én finger maler skov, sø, bjerg eller græs (der fjerner dem) med en pensel
+ *   på 1 x 1, 2 x 2 eller 3 x 3 tern (core/landskab.ts). Det malede landskab gemmes pr. profil.
+ * - Veje må gå gennem bjerge (en tunnel) og over vand: en kort bro er en vippebro, der åbner for bådene, en lang en
+ *   højbro (core/broer.ts).
+ * - Værktøjerne ligger i værktøjslinjen (ui/vaerktoejslinje.ts): byg (spor, vej, station), landskab, tog, liv og
+ *   viskelæderet.
  * - Tog-knappen: kataloget kommer frem (ui/katalog.ts), og et tryk på sporet sætter det valgte tog dér. Der kan køre
  *   flere tog på samme spor: de venter på hinanden (core/togflok.ts). Én finger flytter kortet.
  * - Et tryk på et tog får det til at fløjte og stoppe, og et tryk mere får det til at køre igen. Med viskelæderet
@@ -47,9 +53,16 @@ import { LivSpil } from './liv';
 import { Faerger } from '../core/faerge';
 import { FaergeLag } from '../render/FaergeLag';
 import { vognDybde } from '../render/dybde';
-import { underlag } from '../core/liv';
+import { erBaad, underlag } from '../core/liv';
+import { gemLandskab, kopierLandskab, laesLandskab, mal, penselTern, erMaling, erPensel, type Maling, type Pensel } from '../core/landskab';
+import { lavTogkort, type Terraen } from '../core/kort';
+import { Broer } from '../core/broer';
+import { rydVej, vejLovlig, vejPaaGraes } from '../core/vej';
+import { bilPunkt } from '../core/trafik';
+import { VejBroLag } from '../render/VejBroLag';
+import { knap, Vaerktoejslinje, type Vaerktoej } from './vaerktoejslinje';
 
-export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog' | 'station' | 'liv';
+export type { Vaerktoej } from './vaerktoejslinje';
 /** Det, en streg bygger: spor eller vej. */
 type Net = 'spor' | 'vej';
 
@@ -60,25 +73,8 @@ const RAM_HAANDTAG = 40;
 /** Hvor tæt på et køretøj (i tern) et tryk skal være for at ramme det. */
 const RAM_BIL = 0.45;
 
-function knap(navn: string, ikon: string, tryk: () => void): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'knap';
-  b.dataset.knap = navn;
-  // aria-label er til skærmlæsere og tests, ikke til børnene.
-  b.setAttribute('aria-label', navn);
-  const i = document.createElement('img');
-  // Relativt til mappen, spillet ligger i (/spil/tog/ på portalens domæne).
-  i.src = `${import.meta.env.BASE_URL}ikoner/ico-${ikon}.svg`;
-  i.alt = '';
-  i.draggable = false;
-  b.append(i);
-  b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    tryk();
-  });
-  return b;
-}
+/** Det underlag, et dyr eller en båd står på, på et slags terræn. */
+const underlagPaa = (t: Terraen) => (t === 'graes' ? 'jord' : t === 'vand' || t === 'vadested' ? 'vand' : null);
 
 export class Spil {
   spor: Spor;
@@ -97,6 +93,18 @@ export class Spil {
   vej: Spor;
   readonly trafik = new Trafik();
   readonly bomme = new Bomme();
+  /** Vejbroerne over vand: vippebroer og højbroer (core/broer.ts). */
+  readonly broer = new Broer();
+  private readonly broLag: VejBroLag;
+  /** Det, landskabets pensel maler, og hvor stor den er. */
+  maling: Maling = 'skov';
+  pensel: Pensel = 1;
+  private readonly landskabNoegle: string;
+  private readonly valgNoegle: string;
+  /** Landskabet er malet under det træk, fingeren er i gang med (gemmes, når fingeren slipper). */
+  private maletTern = 0;
+  private sidsteMaleLyd = 0;
+  readonly vaerktoejer: Vaerktoejslinje;
   vaerktoej: Vaerktoej | null = 'spor';
   /** Stregen, der tegnes eller venter på hammeren. */
   private linje: SporLinje | null = null;
@@ -126,9 +134,12 @@ export class Spil {
   /** Dyrene og bådene, barnet har sat ud (ui/liv.ts). */
   readonly liv: LivSpil;
   private readonly vejKanLigge: (k: number, r: number) => boolean;
+  /** Vejkryds og skrå veje kun på græs. */
+  private readonly vejGraes: (k: number, r: number) => boolean;
+  /** På en bro og i en tunnel går vejen lige igennem (core/vej.ts). */
+  private readonly vejLovlig: (vej: Spor, k: number, r: number) => boolean;
   private readonly vejNoegle: string;
   private readonly rod: HTMLElement;
-  private readonly knapper = new Map<Vaerktoej, HTMLButtonElement>();
   private readonly kanLigge: (k: number, r: number) => boolean;
   private readonly kanSkifte: (k: number, r: number) => boolean;
   private readonly kanSkraa: (k: number, r: number) => boolean;
@@ -147,10 +158,20 @@ export class Spil {
   ) {
     this.lagerNoegle = storageKey(spiller, 'spor');
     this.stationNoegle = storageKey(spiller, 'stationer');
+    this.landskabNoegle = storageKey(spiller, 'landskab');
+    this.valgNoegle = storageKey(spiller, 'pensel');
     const kort = scene.kort;
+    // Landskabet først (sporet og vejene afhænger af det): det oprindelige kort, og så det, spilleren har malet.
+    const aendret = [...kopierLandskab(kort, lavTogkort(kort.stoerrelse)), ...laesLandskab(kort, load(lager, this.landskabNoegle, null))];
+    if (aendret.length > 0) scene.tegnTerneneIgen(aendret);
+    const gemtValg = load<{ maling?: unknown; pensel?: unknown } | null>(lager, this.valgNoegle, null);
+    if (erMaling(gemtValg?.maling)) this.maling = gemtValg.maling;
+    if (erPensel(gemtValg?.pensel)) this.pensel = gemtValg.pensel;
     const terraen = kanLigge(kort);
-    // Ingen spor gennem byernes huse eller på en landingsbane (ui/liv.ts).
-    this.kanLigge = (k, r) => terraen(k, r) && !byPaa(this.byer, k, r) && !this.liv?.paaBane(k, r);
+    const graes = (k: number, r: number) => kort.indenfor(k, r) && kort.hent(k, r) === 'graes';
+    // Ingen spor gennem byernes huse eller på en landingsbane (ui/liv.ts), og ikke på samme bro eller i samme tunnel
+    // som en vej.
+    this.kanLigge = (k, r) => terraen(k, r) && !byPaa(this.byer, k, r) && !this.liv?.paaBane(k, r) && (graes(k, r) || !this.vej?.harSpor(k, r));
     this.maaStation = (k, r) => kort.indenfor(k, r) && sporslags(kort.hent(k, r)) === 'jord';
     this.kanSkifte = kanSkifte(kort);
     this.kanSkraa = kanSkraa(kort);
@@ -160,9 +181,13 @@ export class Spil {
     for (const b of this.byer) for (const [k, r] of byTern(b)) this.spor.fjern(k, r);
     this.vejNoegle = storageKey(spiller, 'vej');
     const vejLigger = vejKanLigge(kort);
-    this.vejKanLigge = (k, r) => vejLigger(k, r) && !this.liv?.paaBane(k, r);
-    const graes = vejKanLigge(kort, []);
-    const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, graes, graes);
+    this.vejKanLigge = (k, r) => vejLigger(k, r) && !this.liv?.paaBane(k, r) && (graes(k, r) || !this.spor.harSpor(k, r));
+    this.vejGraes = vejPaaGraes(kort);
+    this.vejLovlig = vejLovlig(kort);
+    const vejOk = vejKanLigge(kort, []);
+    const vejGraesOk = vejPaaGraes(kort, []);
+    const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, vejOk, vejGraesOk, vejGraesOk);
+    if (vej) rydVej(vej, kort);
     // Veje, der blev lagt, før byerne kom, fjernes, hvor husene står.
     for (const b of this.byer) for (const [k, r] of byTern(b)) vej?.fjern(k, r);
     // En vej, der ikke passer til sporet (gået i stykker), læses ikke.
@@ -170,7 +195,8 @@ export class Spil {
     this.passagerer = new Passagerer(this.byer);
     this.passagerer.laes(load(lager, this.stationNoegle, null), this.spor, this.maaStation);
     this.sporLag = new SporLag(scene, kort);
-    this.vejLag = new VejLag(scene);
+    this.vejLag = new VejLag(scene, (k, r) => (kort.indenfor(k, r) ? sporslags(kort.hent(k, r)) : null));
+    this.broLag = new VejBroLag(scene);
     this.byLag = new ByLag(scene, this.byer);
     this.byLag.tegnStationer(this.spor, this.passagerer);
     this.togLag = new TogLag(scene);
@@ -185,24 +211,26 @@ export class Spil {
 
     this.rod = document.createElement('div');
     this.rod.className = 'hud';
-    const bund = document.createElement('div');
-    bund.className = 'vaerktoej';
-    for (const [navn, ikon] of [['spor', 'spor'], ['vej', 'vej'], ['visk', 'viskelaeder'], ['tog', 'tog'], ['station', 'station'], ['liv', 'liv']] as const) {
-      const b = knap(navn, ikon, () => this.vaelg(this.vaerktoej === navn ? null : navn));
-      this.knapper.set(navn, b);
-      bund.append(b);
-    }
+    this.vaerktoejer = new Vaerktoejslinje(
+      () => ({ vaerktoej: this.vaerktoej, maling: this.maling, pensel: this.pensel }),
+      (v) => this.vaelg(v),
+      (m) => this.vaelgMaling(m),
+      (p) => this.vaelgPensel(p),
+    );
+    const bund = this.vaerktoejer.rod;
     this.hammer = knap('hammer', 'byg', () => this.byg());
     this.hammer.classList.add('hammer');
     this.hammer.hidden = true;
     this.katalog = new Katalog(lager, spiller);
     this.rod.append(bund, this.hammer, this.katalog.rod);
     forælder.append(this.rod);
-    // Dyr på græs (anden også på vand), både på vand, og ingen af dem på spor, vej eller i byerne.
+    // Dyr på græs (anden også på vand), både på vand, og ingen af dem på spor, vej eller i byerne. En båd må sejle
+    // under en højbro og gennem en vippebro, der er oppe.
     this.liv = new LivSpil(scene, this.rod, lager, spiller, (art, k, r) => {
-      if (!kort.indenfor(k, r) || this.spor.harSpor(k, r) || this.vej.harSpor(k, r) || byPaa(this.byer, k, r)) return false;
+      if (!kort.indenfor(k, r) || this.spor.harSpor(k, r) || byPaa(this.byer, k, r)) return false;
       const t = kort.hent(k, r);
-      const u = t === 'graes' ? 'jord' : t === 'vand' || t === 'vadested' ? 'vand' : null;
+      if (this.vej.harSpor(k, r) && !(erBaad(art) && this.broer.ved(k, r) && this.broer.kanSejle(k, r))) return false;
+      const u = underlagPaa(t);
       return u !== null && underlag(art).includes(u);
     }, (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'graes' && !this.spor.harSpor(k, r) && !this.vej.harSpor(k, r) && !byPaa(this.byer, k, r));
 
@@ -219,13 +247,83 @@ export class Spil {
   /** Vælg et værktøj (eller intet). */
   vaelg(v: Vaerktoej | null, medLyd = true): void {
     this.vaerktoej = v;
-    for (const [navn, b] of this.knapper) b.classList.toggle('on', navn === v);
+    this.vaerktoejer.vis();
     if (medLyd) lydspiller.spil('tryk');
     this.liv.vis(v === 'liv');
     this.glemLinje();
     this.katalog.vis(v === 'tog');
     this.visZoner();
-    this.scene.saetTegner(v === 'spor' || v === 'vej' ? this.sporTegner(v) : v === 'visk' ? this.viskTegner() : null);
+    this.scene.saetTegner(
+      v === 'spor' || v === 'vej' ? this.sporTegner(v) : v === 'visk' ? this.viskTegner() : v === 'landskab' ? this.landskabTegner() : null,
+    );
+  }
+
+  /** Vælg det, landskabets pensel maler (skov, sø, bjerg eller græs). */
+  vaelgMaling(m: Maling): void {
+    this.maling = m;
+    lydspiller.spil(m === 'vand' ? 'plask' : 'tryk');
+    this.gemValg();
+    this.vaerktoejer.vis();
+  }
+
+  /** Vælg penslens størrelse (1 x 1, 2 x 2 eller 3 x 3 tern). */
+  vaelgPensel(p: Pensel): void {
+    this.pensel = p;
+    lydspiller.spil('tryk');
+    this.gemValg();
+    this.vaerktoejer.vis();
+  }
+
+  private gemValg(): void {
+    save(this.lager, this.valgNoegle, { maling: this.maling, pensel: this.pensel });
+  }
+
+  /** Må landskabet males på ternet? Ikke under spor, vej, byer og landingsbaner, eller hvor et dyr ikke kan stå. */
+  private maaMale(k: number, r: number, ny: Terraen): boolean {
+    if (this.spor.harSpor(k, r) || this.vej.harSpor(k, r) || byPaa(this.byer, k, r) || this.liv.paaBane(k, r)) return false;
+    const u = underlagPaa(ny);
+    return !this.liv.liv.vaesner.some((v) => Math.round(v.x) === k && Math.round(v.y) === r && !(u && underlag(v.art).includes(u)));
+  }
+
+  /** Mal landskabet under penslen med midten i (x, y) (ternenes tal). */
+  private malVed(x: number, y: number): void {
+    const tern = penselTern(x, y, this.pensel);
+    const aendret = mal(this.scene.kort, tern, this.maling, (k, r, ny) => this.maaMale(k, r, ny));
+    if (aendret.length === 0) return;
+    this.maletTern += aendret.length;
+    this.scene.tegnTerneneIgen(aendret);
+    const nu = performance.now();
+    if (nu - this.sidsteMaleLyd > 140) {
+      this.sidsteMaleLyd = nu;
+      lydspiller.spil(this.maling === 'vand' ? 'plask' : this.maling === 'graes' ? 'visk' : 'plop');
+    }
+  }
+
+  /** Landskab-knappen: én finger maler, hvor den går. To fingre flytter kortet. */
+  private landskabTegner(): Tegner {
+    const slut = () => {
+      this.sidst = null;
+      if (this.maletTern === 0) return;
+      this.maletTern = 0;
+      save(this.lager, this.landskabNoegle, gemLandskab(this.scene.kort));
+    };
+    return {
+      ned: (wx, wy) => {
+        const p = this.tern(wx, wy);
+        this.sidst = p;
+        this.malVed(p.x, p.y);
+      },
+      flyt: (wx, wy) => {
+        const p = this.tern(wx, wy);
+        const fra = this.sidst ?? p;
+        this.sidst = p;
+        for (const [k, r] of ternPaaVejen(fra, p)) this.malVed(k, r);
+      },
+      op: () => slut(),
+      // Et knib flytter kortet: det, der er malet, bliver.
+      annuller: () => slut(),
+      kantGlid: () => true,
+    };
   }
 
   /** Felterne, hvor en station kan bygges, ses kun med station-knappen. */
@@ -243,7 +341,7 @@ export class Spil {
   private stregI(net: Net, a: Tern, b: { x: number; y: number }): SporLinje {
     return net === 'spor'
       ? linjeMed(this.spor, this.vej, a, b, this.kanLigge, this.kanSkifte, this.kanSkraa)
-      : linjeMed(this.vej, this.spor, a, b, this.vejKanLigge, this.vejKanLigge);
+      : linjeMed(this.vej, this.spor, a, b, this.vejKanLigge, this.vejGraes, this.vejGraes, this.vejLovlig);
   }
 
   /**
@@ -428,7 +526,11 @@ export class Spil {
           } else if (!this.trykPaaBil(wx, wy)) this.liv.tryk(wx, wy);
           return;
         }
-        if (vejAendret) this.nyVej(nyVej!, false);
+        // En bro eller tunnel, der har mistet sin ene ende, forsvinder helt.
+        if (vejAendret) {
+          rydVej(nyVej!, this.scene.kort);
+          this.nyVej(nyVej!, false);
+        }
         if (sporAendret) this.nytSpor(nyt!);
       },
       annuller: () => {
@@ -492,7 +594,10 @@ export class Spil {
   private nyeVeje(): void {
     this.vejLag.tegn(this.vej, this.spor);
     this.bomme.saet(overkoersler(this.spor, this.vej));
-    this.trafik.tilpas(this.vej, (k, r) => !erOverkoersel(this.spor, this.vej, k, r));
+    this.broer.saet(this.vej, this.scene.kort);
+    this.broLag.tegn(this.broer.liste);
+    // Køretøjerne starter på jorden: ikke på en overkørsel, en bro eller i en tunnel.
+    this.trafik.tilpas(this.vej, (k, r) => !erOverkoersel(this.spor, this.vej, k, r) && this.scene.kort.hent(k, r) === 'graes');
   }
 
   private nej(): void {
@@ -651,14 +756,24 @@ export class Spil {
     const vogne = this.flok.tog.flatMap((t) => t.vogne(this.spor).map((v) => punkt(this.spor, v)));
     this.bomme.opdater(d, vogne);
     if (d > 0 && this.bomme.liste.some((o) => o.tog)) lydspiller.spil('klokke');
-    this.trafik.opdater(this.vej, d, (k, r) => this.bomme.lukket(k, r));
+    // Vippebroerne åbner, når en båd kommer, og bilerne venter (core/broer.ts).
+    const baade = this.liv.liv.vaesner.filter((v) => erBaad(v.art));
+    const biler = this.trafik.koeretoejer.map((b) => bilPunkt(this.vej, b.p));
+    if (this.broer.opdater(d, baade, biler).length > 0) lydspiller.spil('klokke');
+    this.broLag.opdater(this.broer.liste);
+    this.trafik.opdater(this.vej, d, (k, r) => this.bomme.lukket(k, r) || this.broer.lukket(k, r));
     this.vejLag.tegnBomme(this.vej, this.bomme, d);
     this.vejLag.tegnTrafik(this.vej, this.trafik);
-    this.liv.tik(d, vogne, (x, y) => {
-      const k = Math.round(x);
-      const r = Math.round(y);
-      return this.scene.kort.indenfor(k, r) && this.scene.kort.hent(k, r) === 'vand';
-    });
+    this.liv.tik(
+      d,
+      vogne,
+      (x, y) => {
+        const k = Math.round(x);
+        const r = Math.round(y);
+        return this.scene.kort.indenfor(k, r) && this.scene.kort.hent(k, r) === 'vand';
+      },
+      (x, y) => this.broer.ved(Math.round(x), Math.round(y))?.type === 'hoej',
+    );
     this.flytHammer();
   }
 
@@ -695,6 +810,7 @@ export class Spil {
     this.katalog.fjern();
     this.byLag.fjern();
     this.vejLag.fjern();
+    this.broLag.fjern();
     this.faergeLag.fjern();
     this.liv.luk();
     this.rod.remove();

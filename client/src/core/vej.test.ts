@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Kort } from './kort';
 import { N, NOE, OE, S, SV, Spor, V } from './spor';
 import { sporLinje } from './sporLinje';
-import { erOverkoersel, linjeMed, overkoersler, passer, vejKanLigge } from './vej';
+import { erOverkoersel, linjeMed, overkoersler, passer, rydVej, vejKanLigge, vejLovlig, vejPaaGraes } from './vej';
 
 const alt = () => true;
 const bit = (...s: number[]) => s.reduce((m, x) => m | (1 << x), 0);
@@ -26,15 +26,50 @@ describe('veje tegnes som spor', () => {
     expect(l.spor.sider(5, 5)).toEqual([N, OE, S, V]);
   });
 
-  it('kun på græs', () => {
+  it('på græs, over vand og gennem bjerge, men ikke i skoven', () => {
     const kort = new Kort(6);
     kort.saet(3, 3, 'vand');
     kort.saet(4, 3, 'bjerg');
+    kort.saet(1, 1, 'skov');
     const kan = vejKanLigge(kort);
     expect(kan(2, 3)).toBe(true);
-    expect(kan(3, 3)).toBe(false);
-    expect(kan(4, 3)).toBe(false);
+    expect(kan(3, 3)).toBe(true);
+    expect(kan(4, 3)).toBe(true);
+    expect(kan(1, 1)).toBe(false);
     expect(kan(9, 9)).toBe(false);
+    expect(vejPaaGraes(kort)(3, 3)).toBe(false);
+    expect(vejPaaGraes(kort)(2, 3)).toBe(true);
+  });
+
+  it('over vand og gennem bjerge går vejen lige igennem, ellers stopper stregen ved bredden', () => {
+    const kort = new Kort(12);
+    for (let k = 4; k <= 6; k++) for (let r = 0; r < 12; r++) kort.saet(k, r, 'vand');
+    const ok = vejKanLigge(kort, []);
+    const graes = vejPaaGraes(kort, []);
+    const lovlig = vejLovlig(kort);
+    // Lige over søen: en bro fra bred til bred.
+    const over = linjeMed(new Spor(12), new Spor(12), [2, 5], { x: 9, y: 5 }, ok, graes, graes, lovlig);
+    expect(over.ok).toBe(8);
+    // Stregen slutter ude på vandet: den stopper ved bredden.
+    const halv = linjeMed(new Spor(12), new Spor(12), [2, 5], { x: 5, y: 5 }, ok, graes, graes, lovlig);
+    expect(halv.tern.slice(0, halv.ok).map(([k]) => k)).toEqual([2, 3]);
+    // Skråt over vandet: nej.
+    const skraat = linjeMed(new Spor(12), new Spor(12), [2, 2], { x: 9, y: 9 }, ok, graes, graes, lovlig);
+    expect(skraat.tern.slice(0, skraat.ok).every(([k]) => k < 4)).toBe(true);
+  });
+
+  it('en halv bro ryddes væk', () => {
+    const kort = new Kort(12);
+    for (let r = 0; r < 12; r++) kort.saet(5, r, 'vand');
+    const ok = vejKanLigge(kort, []);
+    const graes = vejPaaGraes(kort, []);
+    const l = linjeMed(new Spor(12), new Spor(12), [2, 5], { x: 8, y: 5 }, ok, graes, graes, vejLovlig(kort));
+    const vej = l.spor;
+    expect(vej.harSpor(5, 5)).toBe(true);
+    vej.fjern(6, 5);
+    expect(rydVej(vej, kort)).toBe(true);
+    expect(vej.harSpor(5, 5)).toBe(false);
+    expect(vej.harSpor(4, 5)).toBe(true);
   });
 });
 

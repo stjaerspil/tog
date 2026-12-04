@@ -3,7 +3,8 @@
  * Bruges i mappen med mine kort og som forhåndsbillede, når et kort sendes til Borgmesteren (PNG, langt under 200 KB).
  * Tegnes ud fra kortets gemte dele (core/kortmappe.ts), så et kort kan tegnes, uden at det spilles på.
  */
-import type { Kort } from '../core/kort';
+import { Kort, lavTogkort } from '../core/kort';
+import { kopierLandskab, laesLandskab } from '../core/landskab';
 import type { KortDele } from '../core/kortmappe';
 import type { By } from '../core/byer';
 import { BY_STR } from '../core/byer';
@@ -27,8 +28,12 @@ function dyr(dele: KortDele): [number, number][] {
 }
 
 /** Tegn kortet. Giver en data-URL (PNG). */
-export function tegnForhaand(kort: Kort, dele: KortDele, byer: readonly By[]): string {
-  const n = kort.stoerrelse;
+export function tegnForhaand(spilKort: Kort, dele: KortDele, byer: readonly By[]): string {
+  const n = spilKort.stoerrelse;
+  // Terrænet er kortets eget: det oprindelige kort med det malede landskab (core/landskab.ts) oven på.
+  const kort = new Kort(n);
+  kopierLandskab(kort, lavTogkort(n));
+  laesLandskab(kort, dele.landskab);
   const w = BREDDE / n;
   const h = w / 2;
   const c = document.createElement('canvas');
