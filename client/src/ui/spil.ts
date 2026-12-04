@@ -9,6 +9,7 @@
  *   ringer, og bommene går ned, mens bilerne venter (core/vej.ts og core/bomme.ts).
  * - Viskelæderet: én finger fjerner spor og vej, hvor den går.
  * - Tog-knappen: et tryk på sporet sætter toget dér (der er ét tog). Én finger flytter kortet.
+ * - Liv-knappen: et katalog med dyr, dinosaurer og både, som barnet trækker ud på kortet (ui/liv.ts).
  * - Et tryk på toget får det til at fløjte og stoppe, og et tryk mere får det til at køre igen.
  * - Station-knappen (fase 2): et tryk på et lige spor tæt ved en by bygger byens station. Ved byer med station kommer
  *   der passagerer med en ballon i farven på den by, de skal til. Toget holder ved stationerne, og de stiger af og på.
@@ -35,8 +36,10 @@ import { screenToTile, screenToTileF, TILE_H, tileToScreen } from '../render/iso
 import { haandtag, SporLag, TogLag } from '../render/SporLag';
 import { VejLag } from '../render/VejLag';
 import { lydspiller } from './lydspiller';
+import { LivSpil } from './liv';
+import { underlag } from '../core/liv';
 
-export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog' | 'station';
+export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog' | 'station' | 'liv';
 /** Det, en streg bygger: spor eller vej. */
 type Net = 'spor' | 'vej';
 
@@ -102,6 +105,8 @@ export class Spil {
   private readonly sporLag: SporLag;
   private readonly togLag: TogLag;
   private readonly vejLag: VejLag;
+  /** Dyrene og bådene, barnet har sat ud (ui/liv.ts). */
+  readonly liv: LivSpil;
   private readonly vejKanLigge: (k: number, r: number) => boolean;
   private readonly vejNoegle: string;
   private readonly rod: HTMLElement;
@@ -157,7 +162,7 @@ export class Spil {
     this.rod.className = 'hud';
     const bund = document.createElement('div');
     bund.className = 'vaerktoej';
-    for (const [navn, ikon] of [['spor', 'spor'], ['vej', 'vej'], ['visk', 'viskelaeder'], ['tog', 'tog'], ['station', 'station']] as const) {
+    for (const [navn, ikon] of [['spor', 'spor'], ['vej', 'vej'], ['visk', 'viskelaeder'], ['tog', 'tog'], ['station', 'station'], ['liv', 'liv']] as const) {
       const b = knap(navn, ikon, () => this.vaelg(this.vaerktoej === navn ? null : navn));
       this.knapper.set(navn, b);
       bund.append(b);
@@ -167,6 +172,13 @@ export class Spil {
     this.hammer.hidden = true;
     this.rod.append(bund, this.hammer);
     forælder.append(this.rod);
+    // Dyr på græs (anden også på vand), både på vand, og ingen af dem på spor, vej eller i byerne.
+    this.liv = new LivSpil(scene, this.rod, lager, spiller, (art, k, r) => {
+      if (!kort.indenfor(k, r) || this.spor.harSpor(k, r) || this.vej.harSpor(k, r) || byPaa(this.byer, k, r)) return false;
+      const t = kort.hent(k, r);
+      const u = t === 'graes' ? 'jord' : t === 'vand' || t === 'vadested' ? 'vand' : null;
+      return u !== null && underlag(art).includes(u);
+    });
 
     scene.events.on('update', this.opdater);
     scene.game.events.on('tog-tryk', this.tryk);
@@ -183,6 +195,7 @@ export class Spil {
     this.vaerktoej = v;
     for (const [navn, b] of this.knapper) b.classList.toggle('on', navn === v);
     if (medLyd) lydspiller.spil('tryk');
+    this.liv.vis(v === 'liv');
     this.glemLinje();
     this.visZoner();
     this.scene.saetTegner(v === 'spor' || v === 'vej' ? this.sporTegner(v) : v === 'visk' ? this.viskTegner() : null);
@@ -343,7 +356,8 @@ export class Spil {
     const visk = (k: number, r: number) => {
       const a = !!this.visket?.fjern(k, r);
       const b = !!this.visketVej?.fjern(k, r);
-      if (a || b) {
+      const c = this.liv.visk(k, r);
+      if (a || b || c) {
         lydspiller.spil('visk');
         return true;
       }
@@ -379,7 +393,7 @@ export class Spil {
         const sporAendret = !!nyt && !nyt.lig(this.spor);
         const vejAendret = !!nyVej && !nyVej.lig(this.vej);
         if (!sporAendret && !vejAendret) {
-          if (!this.trykPaaToget(wx, wy)) this.trykPaaBil(wx, wy);
+          if (!this.trykPaaToget(wx, wy) && !this.trykPaaBil(wx, wy)) this.liv.tryk(wx, wy);
           return;
         }
         if (vejAendret) this.nyVej(nyVej!, false);
@@ -455,6 +469,9 @@ export class Spil {
     if (this.trykPaaBil(wx, wy)) return;
     const t = this.tern(wx, wy);
     if (this.vaerktoej === 'station') return void this.bygStation(Math.round(t.x), Math.round(t.y));
+    // Med liv-knappen sætter et tryk altid et dyr ud, også oven i et andet (flere dyr må stå på samme felt).
+    if (this.vaerktoej === 'liv') return void this.liv.saet(wx, wy);
+    if (this.liv.tryk(wx, wy)) return;
     if (this.trykPaaSkifte(wx, wy)) return;
     if (this.vaerktoej !== 'tog') return;
     const tog = Tog.paa(this.spor, Math.round(t.x), Math.round(t.y));
@@ -558,6 +575,11 @@ export class Spil {
     this.trafik.opdater(this.vej, d, (k, r) => this.bomme.lukket(k, r));
     this.vejLag.tegnBomme(this.vej, this.bomme, d);
     this.vejLag.tegnTrafik(this.vej, this.trafik);
+    this.liv.tik(d, vogne, (x, y) => {
+      const k = Math.round(x);
+      const r = Math.round(y);
+      return this.scene.kort.indenfor(k, r) && this.scene.kort.hent(k, r) === 'vand';
+    });
     this.flytHammer();
   }
 
@@ -593,6 +615,7 @@ export class Spil {
     this.togLag.fjern();
     this.byLag.fjern();
     this.vejLag.fjern();
+    this.liv.luk();
     this.rod.remove();
   }
 }

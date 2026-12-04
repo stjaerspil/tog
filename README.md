@@ -20,7 +20,7 @@ client/musik        baggrundsmusik (CC0)
 client/e2e          browsertests med touch i iPad- og telefonstørrelse
 src/Tog.Web         .NET 10-værten (minimal API) med CSP og /healthz
 tests               værtens integrationstests
-tools               licenstjek
+tools               licenstjek og tegn-dyr.mjs, der tegner dyrenes billedark (client/public/dyr/) ud fra 3D-figurer
 ```
 
 Kør lokalt: `npm ci --prefix client && npm test --prefix client`, `dotnet test`, `node tools/licenstjek.mjs`.

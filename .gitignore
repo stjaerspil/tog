@@ -63,3 +63,4 @@ screenshots/
 src/Tog.Web/wwwroot/*
 !src/Tog.Web/wwwroot/.gitkeep
 __pycache__/
+tools/dyr/ud/

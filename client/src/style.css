@@ -119,8 +119,11 @@ body {
     width: 44px;
     height: 44px;
   }
+  /* Seks værktøjer kan ikke være på én linje i 64 punkter: de lægger sig i to rækker. */
   .vaerktoej {
     gap: 6px;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    flex-wrap: wrap;
   }
 }
 
@@ -157,5 +160,78 @@ body {
   }
   75% {
     transform: translateX(8px);
+  }
+}
+
+/* Liv-knappens katalog: landbrugsdyr, dinosaurer og både over værktøjerne. Træk et billede ud på kortet. */
+.katalog {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  pointer-events: none;
+}
+.katalog[hidden] {
+  display: none;
+}
+.katalog .gruppe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 44px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.knap.lille {
+  width: 68px;
+  height: 68px;
+  border-width: 4px;
+  touch-action: none;
+}
+.knap.lille img {
+  width: 50px;
+  height: 50px;
+}
+/* Dyret, der trækkes fra kataloget: det står over fingeren. */
+.spoegelse {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  margin: -96px 0 0 -36px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.3));
+}
+.spoegelse[hidden] {
+  display: none;
+}
+@media (max-height: 500px) {
+  .katalog {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+  .knap.lille {
+    width: 64px;
+    height: 64px;
+  }
+  .knap.lille img {
+    width: 46px;
+    height: 46px;
+  }
+}
+@media (max-width: 480px) {
+  .katalog {
+    bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .katalog .gruppe {
+    gap: 4px;
+    padding: 4px;
+  }
+  .knap.lille {
+    width: 64px;
+    height: 64px;
   }
 }

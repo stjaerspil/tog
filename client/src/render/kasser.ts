@@ -17,6 +17,8 @@ export interface Kasse {
   top?: number;
   /** Til siden af køretøjets midte (i tern, mod højre). */
   side?: number;
+  /** Stregens bredde (1,6, hvis den ikke er sat). Små kasser (dyrenes ben) har en tyndere streg. */
+  streg?: number;
 }
 
 type P = { x: number; y: number };
@@ -73,9 +75,9 @@ function kasse(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number,
     // Kun de sider, der vender mod os (ned ad skærmen).
     if ((nx + ny) * ud <= 0) continue;
     const lys = (nx - ny) * ud > 0 ? 18 : 32;
-    polygon(g, [bund[i], bund[j], top[j], top[i]], moerk(k.farve, lys), INK, 1.6);
+    polygon(g, [bund[i], bund[j], top[j], top[i]], moerk(k.farve, lys), INK, k.streg ?? 1.6);
   }
-  polygon(g, top, k.top ?? k.farve, INK, 1.6);
+  polygon(g, top, k.top ?? k.farve, INK, k.streg ?? 1.6);
 }
 
 /** Tegn et køretøj med midten i (x, y) og næsen i retningen (rx, ry), alt i ternenes tal, med en skygge under. */
