@@ -18,6 +18,7 @@ import type { Terraen } from '../core/kort';
 import type { Billede } from './billedark';
 import { TILE_H, TILE_W, tileToScreen } from './iso';
 import { BRO_STYKKER, SKIFTE_STYKKER, SPOR_STYKKER, tegnBro, tegnSkifte, tegnSpor, tegnTunnel } from './sporTegning';
+import { OVERKOERSEL_STYKKER, tegnOverkoersel, tegnVej, VEJ_STYKKER } from './vejTegning';
 
 export const SKALA = 4;
 
@@ -265,6 +266,10 @@ function opskrifter(): Opskrift[] {
   // Tunnelernes åbninger, én for hver side af bjergternet.
   for (const side of [0, 2, 4, 6] as const) ud.push({ navn: `tunnel-${side}`, boks: [-HW - 3, -HH - 44, HW + 3, HH + 3], tegn: tegnTunnel(side) });
   for (const side of [0, 6] as const) ud.push({ navn: `tunnel-fjeld-${side}`, boks: [-HW - 12, -HH - 44, HW + 12, HH + 12], tegn: tunnelFjeld(side) });
+  // Vejene og overkørslerne (på deres eget ark, "ark-vej").
+  const VEJ_BOKS: [number, number, number, number] = [-HW - 3, -HH - 3, HW + 3, HH + 3];
+  for (const m of VEJ_STYKKER) ud.push({ navn: `vej-${m}`, boks: VEJ_BOKS, tegn: tegnVej(m) });
+  for (const m of OVERKOERSEL_STYKKER) ud.push({ navn: `overkoersel-${m}`, boks: VEJ_BOKS, tegn: tegnOverkoersel(m) });
   return ud;
 }
 
@@ -283,8 +288,10 @@ export interface Ark {
   canvas: HTMLCanvasElement;
 }
 
+/** Vejene ligger på deres eget ark, fordi de tegnes med deres egen Blitter, og landskabets ark er næsten fuldt. */
+const paaVejArk = (navn: string) => /^(vej|overkoersel)-/.test(navn);
 /** Bygninger og figurer ligger på de næste ark, alt andet (landskabet) på det første. */
-const paaFoersteArk = (navn: string) => !/^(bygninger|figurer)\//.test(navn);
+const paaFoersteArk = (navn: string) => !/^(bygninger|figurer)\//.test(navn) && !paaVejArk(navn);
 
 /**
  * Læg tegningerne i rækker på ark på højst MAKS_ARK x MAKS_ARK. Giver rammerne og hvert arks højde.
@@ -343,17 +350,21 @@ export function tegnBilledark(billeder: Billede[] = [], landskaber: string[][] =
   // De højeste først, så rækkerne på arket bliver tætte.
   liste.sort((a, b) => b.boks[3] - b.boks[1] - (a.boks[3] - a.boks[1]));
   const landskab = liste.filter((o) => paaFoersteArk(o.navn));
-  const resten = liste.filter((o) => !paaFoersteArk(o.navn));
+  const veje = liste.filter((o) => paaVejArk(o.navn));
+  const resten = liste.filter((o) => !paaFoersteArk(o.navn) && !paaVejArk(o.navn));
   const a = pak(landskab, 'ark', () => {
     // Landskabet skal kunne være på ét ark, fordi Blitters kun kan bruge ét billede.
     throw new Error('Landskabet fylder mere end ét billedark');
   });
   const b = pak(resten, 'ark-1', (i) => `ark-${i + 1}`);
-  const rammer = [...a.rammer, ...b.rammer];
-  const opskrift = new Map([...landskab, ...resten].map((o) => [o.navn, o]));
+  const v = pak(veje, 'ark-vej', () => {
+    throw new Error('Vejene fylder mere end ét billedark');
+  });
+  const rammer = [...a.rammer, ...b.rammer, ...v.rammer];
+  const opskrift = new Map([...landskab, ...resten, ...veje].map((o) => [o.navn, o]));
 
   const ark: Ark[] = [];
-  for (const [navn, brugt] of [...a.hoejder, ...b.hoejder]) {
+  for (const [navn, brugt] of [...a.hoejder, ...b.hoejder, ...v.hoejder]) {
     let hoejde = 1;
     while (hoejde < brugt) hoejde *= 2;
     const canvas = document.createElement('canvas');

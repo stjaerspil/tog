@@ -57,6 +57,12 @@ export const LYDE = {
   floejt: { dele: [tone(784, 0.55, 'sine', 0.12, 760), tone(988, 0.55, 'sine', 0.1, 950), stoej(0.5, 0.03, 5000)], pause: 400 },
   /** Toget løftes af sporet. */
   puf: { dele: [stoej(0.18, 0.12, 700)], pause: 90 },
+
+  // vejene
+  /** Et køretøj dytter (to korte dyt), når barnet trykker på det. */
+  dyt: { dele: [0, 0.2].flatMap((t) => [tone(415, 0.13, 'square', 0.06, 410, t), tone(523, 0.13, 'square', 0.045, 518, t)]), pause: 450 },
+  /** Klokken ved en overkørsel ringer, mens bommene er nede (et dæmpet ding). */
+  klokke: { dele: [tone(1320, 0.22, 'sine', 0.05, 1300), tone(2640, 0.1, 'sine', 0.015, 2600)], pause: 600 },
 } satisfies Record<string, Lyd>;
 
 export type LydNavn = keyof typeof LYDE;
