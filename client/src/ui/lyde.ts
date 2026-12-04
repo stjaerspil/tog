@@ -57,6 +57,35 @@ export const LYDE = {
   floejt: { dele: [tone(784, 0.55, 'sine', 0.12, 760), tone(988, 0.55, 'sine', 0.1, 950), stoej(0.5, 0.03, 5000)], pause: 400 },
   /** Toget løftes af sporet. */
   puf: { dele: [stoej(0.18, 0.12, 700)], pause: 90 },
+  // dyrene og bådene (core/liv.ts)
+  /** Koen: et dybt muh, der glider ned. */
+  muh: { dele: [tone(150, 0.75, 'sawtooth', 0.07, 118), tone(300, 0.7, 'triangle', 0.05, 236)], pause: 600 },
+  /** Grisen: to korte grynt. */
+  oef: { dele: [stoej(0.12, 0.12, 500), tone(120, 0.12, 'square', 0.05, 90), stoej(0.12, 0.12, 500, 0.18), tone(130, 0.12, 'square', 0.05, 95, 0.18)], pause: 500 },
+  /** Fåret: et bævrende bæh. */
+  baeh: { dele: [0, 1, 2, 3, 4].map((i) => tone(i % 2 ? 430 : 470, 0.1, 'sawtooth', 0.05, i % 2 ? 470 : 430, i * 0.1)), pause: 600 },
+  /** Hesten: et vrinsk, der går op og ned. */
+  vrinsk: { dele: [tone(700, 0.25, 'sawtooth', 0.05, 1200), tone(1100, 0.45, 'sawtooth', 0.04, 500, 0.22)], pause: 700 },
+  /** Geden: et højt, bævrende mæh. */
+  maeh: { dele: [0, 1, 2, 3].map((i) => tone(i % 2 ? 620 : 680, 0.09, 'sawtooth', 0.045, i % 2 ? 680 : 620, i * 0.09)), pause: 600 },
+  /** Hønen: kluk kluk kluk. */
+  kluk: { dele: [0, 1, 2].map((i) => tone(900, 0.06, 'square', 0.04, 600, i * 0.14)), pause: 500 },
+  /** Kaninen: et lille piv. */
+  piv: { dele: [tone(1400, 0.08, 'sine', 0.08, 1800)], pause: 400 },
+  /** Hunden: vov vov. */
+  vov: { dele: [stoej(0.1, 0.12, 900), tone(260, 0.1, 'sawtooth', 0.07, 170), stoej(0.1, 0.12, 900, 0.22), tone(270, 0.1, 'sawtooth', 0.07, 175, 0.22)], pause: 500 },
+  /** Anden: rap rap. */
+  rap: { dele: [tone(520, 0.1, 'square', 0.06, 440), stoej(0.1, 0.05, 2000), tone(520, 0.1, 'square', 0.06, 440, 0.16), stoej(0.1, 0.05, 2000, 0.16)], pause: 400 },
+  /** T-rex: et stort, rumlende brøl. */
+  broel: { dele: [stoej(0.9, 0.22, 450), tone(110, 0.9, 'sawtooth', 0.1, 60), tone(165, 0.6, 'square', 0.04, 90)], pause: 900 },
+  /** De store, rolige dinosaurer: et dybt hornagtigt brøl. */
+  dino: { dele: [tone(90, 0.8, 'sawtooth', 0.08, 70), tone(135, 0.8, 'triangle', 0.08, 110), stoej(0.6, 0.06, 300)], pause: 900 },
+  /** Et dyr eller en båd sættes ud. */
+  hop: { dele: [tone(330, 0.12, 'triangle', 0.14, 660)], pause: 60 },
+  /** Båden: et tut i hornet. */
+  tut: { dele: [tone(233, 0.6, 'sawtooth', 0.06, 230), tone(349, 0.6, 'triangle', 0.06, 345)], pause: 500 },
+  /** En båd sættes i vandet. */
+  plask: { dele: [stoej(0.3, 0.14, 2400), tone(300, 0.15, 'sine', 0.06, 120)], pause: 100 },
 } satisfies Record<string, Lyd>;
 
 export type LydNavn = keyof typeof LYDE;
