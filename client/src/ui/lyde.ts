@@ -63,6 +63,21 @@ export const LYDE = {
   dyt: { dele: [0, 0.2].flatMap((t) => [tone(415, 0.13, 'square', 0.06, 410, t), tone(523, 0.13, 'square', 0.045, 518, t)]), pause: 450 },
   /** Klokken ved en overkørsel ringer, mens bommene er nede (et dæmpet ding). */
   klokke: { dele: [tone(1320, 0.22, 'sine', 0.05, 1300), tone(2640, 0.1, 'sine', 0.015, 2600)], pause: 600 },
+
+  // lydbilledet (ui/lydbillede.ts): spilles med styrke og retning efter, hvor på skærmen lyden kommer fra
+  /** Damplokomotivets tøf: et pust af damp og et dumpt slag. Stærk og svag skiftes, så det lyder tøf-tøf. */
+  toef: { dele: [stoej(0.16, 0.2, 1100), tone(85, 0.07, 'sine', 0.22, 60)] },
+  toef2: { dele: [stoej(0.12, 0.12, 900), tone(80, 0.05, 'sine', 0.12, 60)] },
+  /** Hjulene over en skinnesamling: klik-klak. */
+  skinne: { dele: [tone(1500, 0.02, 'square', 0.03, 1200), stoej(0.025, 0.05, 4000), tone(1300, 0.02, 'square', 0.025, 1000, 0.11), stoej(0.025, 0.04, 3500, 0.11)] },
+  /** Toget stopper: damp siver ud. */
+  damp: { dele: [stoej(0.9, 0.07, 3500)], pause: 600 },
+  /** En lille fugl kvidrer tre gange. */
+  fugl: { dele: [0, 0.12, 0.24].map((efter) => tone(3200, 0.07, 'sine', 0.05, 4200, efter)) },
+  /** En solsort fløjter op og ned. */
+  fugl2: { dele: [tone(1900, 0.18, 'sine', 0.05, 2700), tone(2600, 0.22, 'sine', 0.045, 1800, 0.2), tone(2200, 0.12, 'sine', 0.035, 2500, 0.48)] },
+  /** Gøgen: kuk-kuk (goeg). */
+  goeg: { dele: [tone(740, 0.28, 'sine', 0.06, 700), tone(590, 0.38, 'sine', 0.06, 560, 0.36)] },
 } satisfies Record<string, Lyd>;
 
 export type LydNavn = keyof typeof LYDE;

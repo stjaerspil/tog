@@ -9,6 +9,15 @@
  */
 import { LYDE, type Lyd, type LydNavn, type Stoej, type Tone } from './lyde';
 
+/** Hvordan én lyd spilles: styrke 0-1, retning -1 (venstre) til 1 (højre), og et lavpasfilter i Hz (dæmpet, fx i en tunnel). */
+export interface LydValg {
+  styrke?: number;
+  pan?: number;
+  daemp?: number;
+  /** Spil lyden, selv om den lige har lydt (flere tog tøffer på én gang). */
+  fri?: boolean;
+}
+
 /**
  * Talens filer, fundet når spillet bygges: navn (uden endelse) -> adresse.
  * `?no-inline`: små filer må ikke blive til data:-adresser, for CSP'ens connect-src tillader ikke fetch af data:.
@@ -32,6 +41,11 @@ class Lydspiller {
   private oensket = 0;
   /** Til browsertestene: de sidste lyde og ord, der blev spillet. */
   readonly log: string[] = [];
+
+  /** Fælles udgang (med samlet styrke), som også musikken og lydbilledet går igennem. */
+  get udgang(): GainNode | null {
+    return this.ud;
+  }
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -68,22 +82,49 @@ class Lydspiller {
     if (this.log.length > 300) this.log.shift();
   }
 
-  /** Spil en lydeffekt. Samme lyd lige efter hinanden springes over (lydens `pause`). */
-  spil(navn: LydNavn): void {
+  /**
+   * Spil en lydeffekt. Samme lyd lige efter hinanden springes over (lydens `pause`), undtagen med `fri`.
+   * Lydbilledet (ui/lydbillede.ts) giver styrke (0-1), retning (-1 venstre til 1 højre) og et dæmpefilter (tunnel).
+   */
+  spil(navn: LydNavn, valg: LydValg = {}): void {
     const l: Lyd = LYDE[navn];
     const nu = performance.now();
-    if (nu - (this.sidst.get(navn) ?? -1e9) < (l.pause ?? 0)) return;
+    if (!valg.fri && nu - (this.sidst.get(navn) ?? -1e9) < (l.pause ?? 0)) return;
     this.sidst.set(navn, nu);
     this.noter(navn);
     const c = this.ctx;
     if (this.slukket || !c || !this.ud || c.state !== 'running') return;
+    const ind = this.kaede(c, valg);
     for (const d of l.dele) {
-      if ('stoej' in d) this.stoej(c, d);
-      else this.tone(c, d);
+      if ('stoej' in d) this.stoej(c, d, ind);
+      else this.tone(c, d, ind);
     }
   }
 
-  private tone(c: AudioContext, d: Tone): void {
+  /** Styrke, retning og filter for én lyd. Uden valg går lyden direkte til udgangen. */
+  private kaede(c: AudioContext, v: LydValg): AudioNode {
+    if (v.styrke === undefined && v.pan === undefined && v.daemp === undefined) return this.ud!;
+    let ud: AudioNode = this.ud!;
+    if (v.daemp !== undefined) {
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = v.daemp;
+      f.connect(ud);
+      ud = f;
+    }
+    if (v.pan !== undefined && typeof c.createStereoPanner === 'function') {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, v.pan));
+      p.connect(ud);
+      ud = p;
+    }
+    const g = c.createGain();
+    g.gain.value = Math.max(0, Math.min(1, v.styrke ?? 1));
+    g.connect(ud);
+    return g;
+  }
+
+  private tone(c: AudioContext, d: Tone, ind: AudioNode): void {
     const t = c.currentTime + (d.efter ?? 0);
     const o = c.createOscillator();
     const g = c.createGain();
@@ -93,12 +134,12 @@ class Lydspiller {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(d.styrke, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d.varighed);
-    o.connect(g).connect(this.ud!);
+    o.connect(g).connect(ind);
     o.start(t);
     o.stop(t + d.varighed + 0.02);
   }
 
-  private stoej(c: AudioContext, d: Stoej): void {
+  private stoej(c: AudioContext, d: Stoej, ind: AudioNode): void {
     const t = c.currentTime + (d.efter ?? 0);
     const n = Math.max(1, Math.floor(c.sampleRate * d.varighed));
     const buf = c.createBuffer(1, n, c.sampleRate);
@@ -111,7 +152,7 @@ class Lydspiller {
     f.frequency.value = d.filter;
     const g = c.createGain();
     g.gain.value = d.styrke;
-    src.connect(f).connect(g).connect(this.ud!);
+    src.connect(f).connect(g).connect(ind);
     src.start(t);
   }
 
