@@ -46,6 +46,10 @@ describe('dyr og både på kortet', () => {
       assert.deepEqual(s.liv.map((v) => v.art), ['trex', 'gris', 'gris', 'ko']);
       assert.deepEqual([Math.round(s.liv[3].x), Math.round(s.liv[3].y)], [27, 23]);
       assert.deepEqual(s.liv.slice(0, 3).map((v) => [Math.round(v.x), Math.round(v.y)]), [[24, 23], [24, 23], [24, 23]]);
+      // Dyrene vises med deres billeder (arkene hentes, første gang et dyr vælges), og kataloget viser de samme figurer.
+      await page.waitForFunction(() => window.tog.spil().livBilleder === 4, null, { timeout: 10000 });
+      assert.match(await page.locator('[data-art="ko"] img').getAttribute('src'), /dyr\/ikon-ko\.webp$/);
+      assert.ok(await page.locator('[data-art="ko"] img').evaluate((i) => i.complete && i.naturalWidth > 0), 'koens billede i kataloget er hentet');
 
       // En båd kan ikke sættes på græs, men på søen.
       await vaelgDyr(page, f, 'sejlbaad');
