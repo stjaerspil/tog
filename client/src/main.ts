@@ -165,6 +165,8 @@ declare global {
       /** Lad tiden gå (sekunder) med det samme. */
       spol: (sekunder: number) => void;
       lyde: () => string[];
+      /** Dyr, både, landingsbaner og fly. */
+      liv: () => ReturnType<Spil['liv']['status']> | null;
     };
   }
 }
@@ -221,4 +223,5 @@ window.tog = {
     for (let t = 0; t < sek; t += 0.05) spil?.tik(0.05);
   },
   lyde: () => [...lydspiller.log],
+  liv: () => spil?.liv.status() ?? null,
 };

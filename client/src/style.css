@@ -159,3 +159,56 @@ body {
     transform: translateX(8px);
   }
 }
+
+/* Skuffen over værktøjerne, når liv-knappen er valgt: dyr, både og fly (landingsbanen). Skuffen og værktøjerne
+   ligger i et panel nederst, så skuffen altid står lige over dem, også når de fylder to linjer. */
+.bundpanel {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  pointer-events: none;
+}
+.bundpanel .vaerktoej {
+  position: static;
+  flex-wrap: wrap;
+}
+.skuffe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.skuffe[hidden] {
+  display: none;
+}
+.skuffe .knap {
+  width: 76px;
+  height: 76px;
+}
+.skuffe .knap img {
+  width: 54px;
+  height: 54px;
+}
+@media (max-height: 500px) {
+  .bundpanel {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 10px;
+  }
+}
+@media (max-height: 500px), (max-width: 480px) {
+  .skuffe {
+    gap: 8px;
+  }
+  .skuffe .knap {
+    width: 66px;
+    height: 66px;
+  }
+  .skuffe .knap img {
+    width: 46px;
+    height: 46px;
+  }
+}

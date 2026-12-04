@@ -63,6 +63,30 @@ export const LYDE = {
   dyt: { dele: [0, 0.2].flatMap((t) => [tone(415, 0.13, 'square', 0.06, 410, t), tone(523, 0.13, 'square', 0.045, 518, t)]), pause: 450 },
   /** Klokken ved en overkørsel ringer, mens bommene er nede (et dæmpet ding). */
   klokke: { dele: [tone(1320, 0.22, 'sine', 0.05, 1300), tone(2640, 0.1, 'sine', 0.015, 2600)], pause: 600 },
+
+  // dyr og både (sættes ud, eller barnet trykker på dem)
+  /** Koen: et langt, dybt muh. */
+  mu: { dele: [tone(150, 0.25, 'sawtooth', 0.07, 175), tone(175, 0.6, 'sawtooth', 0.07, 120, 0.22)], pause: 400 },
+  /** Grisen: to korte øf. */
+  oef: { dele: [0, 0.2].map((e) => tone(340, 0.12, 'square', 0.06, 210, e)), pause: 300 },
+  /** Fåret: et rystende mæh. */
+  maeh: { dele: [0, 0.09, 0.18, 0.27].map((e, i) => tone(i % 2 ? 470 : 430, 0.1, 'sawtooth', 0.05, i % 2 ? 440 : 450, e)), pause: 400 },
+  /** Hesten: et vrinsk, der går ned. */
+  vrinsk: { dele: [0, 0.07, 0.14, 0.21, 0.28].map((e, i) => tone(1100 - i * 110, 0.08, 'sawtooth', 0.04, 1000 - i * 110, e)), pause: 400 },
+  /** Hønen: kykliky. */
+  kykliky: { dele: [[600, 0], [700, 0.1], [760, 0.2], [900, 0.32]].map(([f, e]) => tone(f, e === 0.32 ? 0.35 : 0.09, 'square', 0.04, f * 1.05, e)), pause: 400 },
+  /** Anden: rap rap. */
+  rap: { dele: [0, 0.16].map((e) => tone(420, 0.1, 'square', 0.06, 300, e)), pause: 300 },
+  /** Sejlbåden: en tuden i et horn. */
+  tut: { dele: [tone(196, 0.5, 'triangle', 0.16, 190), tone(247, 0.5, 'triangle', 0.1, 240)], pause: 400 },
+  /** Motorbåden: en brummende motor, der speeder op. */
+  brum: { dele: [tone(70, 0.6, 'sawtooth', 0.08, 120), stoej(0.5, 0.05, 500)], pause: 400 },
+
+  // landingsbanen og flyene
+  /** Landingsbanen bygges. */
+  bane: { dele: [392, 523, 659, 784].map((f, i) => tone(f, 0.12, 'triangle', 0.12, f, i * 0.08)), pause: 300 },
+  /** Et fly suser forbi. */
+  fly: { dele: [tone(220, 0.8, 'sawtooth', 0.04, 140), stoej(0.8, 0.07, 1800)], pause: 500 },
 } satisfies Record<string, Lyd>;
 
 export type LydNavn = keyof typeof LYDE;
