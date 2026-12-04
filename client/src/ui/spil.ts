@@ -415,9 +415,10 @@ export class Spil {
   private trykPaaKortet(wx: number, wy: number): void {
     if (this.trykPaaToget(wx, wy)) return;
     if (this.trykPaaBil(wx, wy)) return;
+    // Med liv-knappen sætter et tryk altid et dyr ud, også oven i et andet (flere dyr må stå på samme felt).
+    if (this.vaerktoej === 'liv') return void this.liv.saet(wx, wy);
     if (this.liv.tryk(wx, wy)) return;
     if (this.trykPaaSkifte(wx, wy)) return;
-    if (this.vaerktoej === 'liv') return void this.liv.saet(wx, wy);
     if (this.vaerktoej !== 'tog') return;
     const t = this.tern(wx, wy);
     const tog = Tog.paa(this.spor, Math.round(t.x), Math.round(t.y));

@@ -45,7 +45,7 @@ const par = (frem: number, side: number, laengde: number, bredde: number, z0: nu
 
 export const TEGNING: Record<Art, Tegning> = {
   ko: {
-    krop: [...ben(0.12, 0.07, 7, HVID), k(0, 0.36, 0.2, 7, 16, HVID), k(-0.06, 0.13, 0.21, 10, 16.6, SORT), k(0.08, 0.08, 0.205, 7.5, 13, SORT), k(-0.2, 0.03, 0.03, 8, 15, SORT)],
+    krop: [...ben(0.12, 0.07, 7, HVID), k(0, 0.36, 0.2, 7, 16, HVID), k(-0.06, 0.13, 0.12, 12, 16.4, SORT, { side: 0.045 }), k(0.08, 0.08, 0.08, 8, 13, SORT, { side: -0.065 }), k(-0.2, 0.03, 0.03, 8, 15, SORT)],
     hals: 0.18,
     hoved: [k(0.04, 0.1, 0.13, 12, 20, HVID), k(0.105, 0.04, 0.11, 12, 16, 0xf2a7b5), ...par(0.02, 0.075, 0.03, 0.03, 20, 23, 0xe9dcc0)],
     skygge: { laengde: 0.44, bredde: 0.24 },
@@ -164,7 +164,41 @@ export const TEGNING: Record<Art, Tegning> = {
   },
 };
 
-const loeft = (kasser: Kasse[], h: number): Kasse[] => (h === 0 ? kasser : kasser.map((k) => ({ ...k, z0: k.z0 + h, z1: k.z1 + h })));
+/**
+ * Hvor meget større dyrene tegnes end kasserne ovenfor, så børnene kan se dem ved siden af toget. Stregen bliver
+ * tyndere, så de små dele (ben, ører) ikke bliver sorte.
+ */
+const STR: Record<Art, number> = {
+  ko: 1.6,
+  gris: 1.7,
+  faar: 1.7,
+  hest: 1.5,
+  ged: 1.7,
+  hoene: 2,
+  and: 1.9,
+  kanin: 2,
+  hund: 1.8,
+  trex: 1.9,
+  triceratops: 1.8,
+  langhals: 1.5,
+  stegosaurus: 1.8,
+  sejlbaad: 1.4,
+  motorbaad: 1.4,
+};
+const STREG = 1.1;
+
+/** Gør kasserne `f` gange større og løft dem `h` pixel. */
+const skaler = (kasser: Kasse[], f: number, h: number): Kasse[] =>
+  kasser.map((k) => ({
+    ...k,
+    frem: k.frem * f,
+    side: (k.side ?? 0) * f,
+    laengde: k.laengde * f,
+    bredde: k.bredde * f,
+    z0: k.z0 * f + h,
+    z1: k.z1 * f + h,
+    streg: STREG,
+  }));
 
 export class LivLag {
   private readonly g = new Map<number, Phaser.GameObjects.Graphics>();
@@ -207,13 +241,14 @@ export class LivLag {
       }
     }
     const t = TEGNING[v.art];
-    const krop = () => tegnKasser(g, v.x, v.y, v.rx, v.ry, loeft(t.krop, h), t.skygge);
+    const f = STR[v.art];
+    const krop = () => tegnKasser(g, v.x, v.y, v.rx, v.ry, skaler(t.krop, f, h), { laengde: t.skygge.laengde * f, bredde: t.skygge.bredde * f });
     const hoved = () => {
       if (t.hoved.length === 0) return;
       // Hovedet drejer om halsen: den sidder `hals` fremme på kroppen.
-      const hx = v.x + v.rx * t.hals;
-      const hy = v.y + v.ry * t.hals;
-      tegnKasser(g, hx, hy, v.hx, v.hy, loeft(t.hoved, h), { laengde: 0, bredde: 0 });
+      const hx = v.x + v.rx * t.hals * f;
+      const hy = v.y + v.ry * t.hals * f;
+      tegnKasser(g, hx, hy, v.hx, v.hy, skaler(t.hoved, f, h), { laengde: 0, bredde: 0 });
     };
     // Det, der er længst tilbage på skærmen, tegnes først: vender hovedet væk fra os, tegnes det før kroppen.
     const hovedBag = v.rx + v.ry < -0.2 && v.hx + v.hy < 0;
