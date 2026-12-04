@@ -84,7 +84,7 @@ body {
   border-color: var(--blaa);
 }
 
-/* Værktøjerne nederst til venstre: spor, viskelæder og tog. */
+/* Værktøjerne nederst til venstre: spor, vej, viskelæder og tog. */
 .vaerktoej {
   position: absolute;
   left: max(16px, env(safe-area-inset-left, 0px));
@@ -106,6 +106,21 @@ body {
   .vaerktoej {
     gap: 12px;
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Telefon på højkant: værktøjerne skal være på én linje, men stadig over 64 punkter. */
+@media (max-width: 480px) {
+  .vaerktoej .knap {
+    width: 68px;
+    height: 68px;
+  }
+  .vaerktoej .knap img {
+    width: 46px;
+    height: 46px;
+  }
+  .vaerktoej {
+    gap: 10px;
   }
 }
 
