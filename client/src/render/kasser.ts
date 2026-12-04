@@ -4,6 +4,7 @@
  */
 import Phaser from 'phaser';
 import { tileToScreen } from './iso';
+import type { Tegneflade } from './stempel';
 
 const INK = 0x2b2420;
 
@@ -30,7 +31,7 @@ const iso = (x: number, y: number, h = 0): P => {
 
 export const moerk = (c: number, f: number) => Phaser.Display.Color.IntegerToColor(c).darken(f).color;
 
-export function polygon(g: Phaser.GameObjects.Graphics, pkt: P[], fyld: number, streg?: number, bredde = 2): void {
+export function polygon(g: Tegneflade, pkt: P[], fyld: number, streg?: number, bredde = 2): void {
   g.fillStyle(fyld, 1);
   g.beginPath();
   g.moveTo(pkt[0].x, pkt[0].y);
@@ -58,7 +59,7 @@ function hjoerner(x: number, y: number, rx: number, ry: number, k: Kasse): [numb
   ];
 }
 
-function kasse(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, k: Kasse): void {
+function kasse(g: Tegneflade, x: number, y: number, rx: number, ry: number, k: Kasse): void {
   const h = hjoerner(x, y, rx, ry, k);
   const bund = h.map(([a, b]) => iso(a, b, k.z0));
   const top = h.map(([a, b]) => iso(a, b, k.z1));
@@ -81,7 +82,7 @@ function kasse(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number,
 }
 
 /** Tegn et køretøj med midten i (x, y) og næsen i retningen (rx, ry), alt i ternenes tal, med en skygge under. */
-export function tegnKasser(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, kasser: Kasse[], skygge: { laengde: number; bredde: number }): void {
+export function tegnKasser(g: Tegneflade, x: number, y: number, rx: number, ry: number, kasser: Kasse[], skygge: { laengde: number; bredde: number }): void {
   const sk = hjoerner(x, y, rx, ry, { frem: 0, ...skygge, z0: 0, z1: 0, farve: 0 });
   g.fillStyle(0x000000, 0.18);
   g.beginPath();

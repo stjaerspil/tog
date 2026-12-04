@@ -17,7 +17,8 @@ import { tileToScreen } from './iso';
 import { RAMMER, SKALA } from './tegninger';
 import { bagside } from './sporTegning';
 import { pyntDybde, vognDybde } from './dybde';
-import { moerk, roegSted, vognFlader, vognTegning, type Flade } from './togTegning';
+import { moerk, roegSted, TEGNINGER, vognFlader, vognTegning, type Flade } from './togTegning';
+import { Billedpulje, rundRetning, Stempler, type Tegneflade } from './stempel';
 import type { TogType } from '../core/togtyper';
 
 const INK = 0x2b2420;
@@ -213,8 +214,8 @@ export class SporLag {
   }
 }
 
-/** Mal togenes flader (render/togTegning.ts) med Phaser: fyld, kontur og tykke streger. */
-function malFlader(g: Phaser.GameObjects.Graphics, flader: Flade[]): void {
+/** Mal togenes flader (render/togTegning.ts): fyld, kontur og tykke streger. */
+function malFlader(g: Tegneflade, flader: Flade[]): void {
   for (const f of flader) {
     if (f.linje) {
       g.lineStyle(f.linje, f.fyld, 1);
@@ -237,6 +238,22 @@ function malFlader(g: Phaser.GameObjects.Graphics, flader: Flade[]): void {
   }
 }
 
+/** En passager med ballon, med hovedet i (0, 0). */
+function passager(g: Tegneflade, farve: number): void {
+  g.fillStyle(0xf5c9a0, 1);
+  g.fillCircle(0, 0, 4.5);
+  g.lineStyle(1.8, INK, 1);
+  g.strokeCircle(0, 0, 4.5);
+  g.lineStyle(1.5, INK, 1);
+  g.lineBetween(3, 0, 5, -12);
+  g.fillStyle(farve, 1);
+  g.fillEllipse(5, -18, 12, 14);
+  g.lineStyle(2, INK, 1);
+  g.strokeEllipse(5, -18, 12, 14);
+  g.fillStyle(0xffffff, 0.65);
+  g.fillCircle(2.5, -21, 2);
+}
+
 /** En sky af røg fra et damplokomotiv: hvor den startede (designets pixel) og hvor gammel den er (sekunder). */
 interface Puf {
   x: number;
@@ -249,18 +266,26 @@ const PUF_LIV = 1.6;
 const PUF_HVER = 0.28;
 
 export class TogLag {
-  private readonly g: Phaser.GameObjects.Graphics[] = [];
-  /** Røgen tegnes for sig, over togene. */
-  private readonly roeg: Phaser.GameObjects.Graphics;
+  /** Vognene, passagererne og røgen er stempler (render/stempel.ts): tegnet én gang og genbrugt hvert billede. */
+  private readonly stempler: Stempler;
+  private readonly vogne: Billedpulje;
+  private readonly roeg: Billedpulje;
   private pufs: Puf[] = [];
   private readonly ur = new Map<Tog, number>();
 
-  constructor(private readonly scene: Phaser.Scene) {
-    this.roeg = scene.add.graphics().setScale(SKALA);
+  constructor(scene: Phaser.Scene) {
+    this.stempler = new Stempler(scene, 'tog');
+    this.vogne = new Billedpulje(scene);
+    this.roeg = new Billedpulje(scene);
+  }
+
+  /** Til tests og målinger: vogne og passagerer på skærmen og stempler tegnet i alt. */
+  get tal(): { billeder: number; stempler: number; tegnet: number } {
+    return { billeder: this.vogne.synlige, stempler: this.stempler.antal, tegnet: this.stempler.tegnet };
   }
 
   /**
-   * Tegn togene (hvert billede). Hver vogn er sin egen Graphics, så den kan ligge i rigtig dybde. En vogn, hvis midte er
+   * Tegn togene (hvert billede). Hver vogn er sit eget billede, så den kan ligge i rigtig dybde. En vogn, hvis midte er
    * i et tern, hvor `skjult` siger ja (en tunnel), ses ikke.
    */
   tegn(
@@ -272,47 +297,38 @@ export class TogLag {
     passagerer: (t: Tog) => readonly number[] = () => [],
   ): void {
     this.tegnRoeg(spor, alle, skjult, dt);
-    let n = 0;
+    this.vogne.start();
     for (const tog of alle) {
       const folk = passagerer(tog);
+      const type = tog.type as TogType;
+      const varianter = TEGNINGER[type]?.vogne.length ?? 1;
       tog.vogne(spor).forEach((plads, i) => {
         const p = punkt(spor, plads);
         if (skjult(Math.round(p.x), Math.round(p.y))) return;
-        if (n === this.g.length) this.g.push(this.scene.add.graphics().setScale(SKALA));
-        const g = this.g[n++];
-        g.clear();
-        g.setVisible(true);
-        g.setDepth(vognDybde(p.x, p.y));
         // Lokomotivet vender altid fremad mod sin egen ende af toget, også når det skubber vognene.
         const vend = i === tog.loko && !tog.lokoForrest ? -1 : 1;
         // Vognene har samme rækkefølge set fra lokomotivet.
-        const kasser = vognTegning(tog.type as TogType, Math.abs(i - tog.loko));
-        malFlader(g, vognFlader(p.x, p.y, p.rx * vend, p.ry * vend, kasser));
         const nr = Math.abs(i - tog.loko);
-        if (nr > 0 && folk.length > 0) this.passagerer(g, p.x, p.y, p.rx, p.ry, folk.slice((nr - 1) * 2, nr * 2));
+        const variant = nr === 0 ? 0 : 1 + ((nr - 1) % varianter);
+        const ret = rundRetning(p.rx * vend, p.ry * vend);
+        const st = this.stempler.hent(`${type}-${variant}-${ret.trin}`, (g) =>
+          malFlader(g, vognFlader(0, 0, ret.rx, ret.ry, vognTegning(type, nr))),
+        );
+        const midt = iso(p.x, p.y);
+        const dybde = vognDybde(p.x, p.y);
+        this.vogne.vis(st, midt.x, midt.y, dybde);
+        if (nr > 0 && folk.length > 0) {
+          const farver = folk.slice((nr - 1) * 2, nr * 2);
+          farver.forEach((farve, j) => {
+            const f = farver.length === 1 ? 0 : j === 0 ? 0.14 : -0.14;
+            const h = iso(p.x + p.rx * f, p.y + p.ry * f, 24);
+            const ps = this.stempler.hent(`passager-${farve}`, (g) => passager(g, farve));
+            this.vogne.vis(ps, h.x, h.y, dybde + 0.001 * (j + 1));
+          });
+        }
       });
     }
-    for (let i = n; i < this.g.length; i++) this.g[i].clear().setVisible(false);
-  }
-
-  /** Hoveder med balloner, der stikker op af en vogn. */
-  private passagerer(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, farver: readonly number[]): void {
-    farver.forEach((farve, i) => {
-      const f = farver.length === 1 ? 0 : i === 0 ? 0.14 : -0.14;
-      const h = iso(x + rx * f, y + ry * f, 24);
-      g.fillStyle(0xf5c9a0, 1);
-      g.fillCircle(h.x, h.y, 4.5);
-      g.lineStyle(1.8, INK, 1);
-      g.strokeCircle(h.x, h.y, 4.5);
-      g.lineStyle(1.5, INK, 1);
-      g.lineBetween(h.x + 3, h.y, h.x + 5, h.y - 12);
-      g.fillStyle(farve, 1);
-      g.fillEllipse(h.x + 5, h.y - 18, 12, 14);
-      g.lineStyle(2, INK, 1);
-      g.strokeEllipse(h.x + 5, h.y - 18, 12, 14);
-      g.fillStyle(0xffffff, 0.65);
-      g.fillCircle(h.x + 2.5, h.y - 21, 2);
-    });
+    this.vogne.slut();
   }
 
   /** Damplokomotiverne puster røg ud af skorstenen, mens de kører. Skyerne stiger op, vokser og forsvinder. */
@@ -334,25 +350,26 @@ export class TogLag {
       if (s) this.pufs.push({ x: s.x, y: s.y, alder: 0, dybde: vognDybde(p.x, p.y) + 0.5 });
     }
     for (const t of [...this.ur.keys()]) if (!alle.includes(t)) this.ur.delete(t);
-    const g = this.roeg;
-    g.clear();
-    if (this.pufs.length === 0) return;
-    g.setDepth(Math.max(...this.pufs.map((p) => p.dybde)));
+    // Én sky er en hvid cirkel med en grå skygge, tegnet i størrelse 10 og skaleret.
+    const st = this.stempler.hent('puf', (g) => {
+      g.fillStyle(0xffffff, 0.85);
+      g.fillCircle(0, 0, 10);
+      g.fillStyle(0xd9d2c4, 0.5);
+      g.fillCircle(3, 3, 6);
+    });
+    this.roeg.start();
+    const dybde = this.pufs.length > 0 ? Math.max(...this.pufs.map((p) => p.dybde)) : 0;
     for (const p of this.pufs) {
       const u = p.alder / PUF_LIV;
       const r = 4 + 8 * u;
-      const x = p.x + 6 * u;
-      const y = p.y - 4 - 30 * u;
-      g.fillStyle(0xffffff, 0.85 * (1 - u));
-      g.fillCircle(x, y, r);
-      g.fillStyle(0xd9d2c4, 0.5 * (1 - u));
-      g.fillCircle(x + r * 0.3, y + r * 0.3, r * 0.6);
+      this.roeg.vis(st, p.x + 6 * u, p.y - 4 - 30 * u, dybde, 1 - u, r / 10);
     }
+    this.roeg.slut();
   }
 
   fjern(): void {
-    for (const g of this.g) g.destroy();
-    this.g.length = 0;
-    this.roeg.destroy();
+    this.vogne.fjern();
+    this.roeg.fjern();
+    this.stempler.fjern();
   }
 }

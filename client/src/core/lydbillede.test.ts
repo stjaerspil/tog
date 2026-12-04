@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FART } from './tog';
-import { Lydbillede, naerhed, retning, TUNNEL_DAEMP, zoomStyrke, type Lydkilde, type Udsyn } from './lydbillede';
+import { Lydbillede, MAKS_TOG_LYD, naerhed, retning, TUNNEL_DAEMP, zoomStyrke, type Lydkilde, type Udsyn } from './lydbillede';
 
 const midt: Lydkilde = { id: 1, fart: FART, sx: 0.5, sy: 0.5, iTunnel: false };
 const eng: Udsyn = { zoom: 1.5, groen: 0.8, vand: 0 };
@@ -90,5 +90,20 @@ describe('lydbilledet', () => {
     expect(to.some((h) => h.pan === 0)).toBe(true);
     // Toget er væk: intet damp eller tøf bagefter.
     expect(koer(b, 2, [], { ...eng, groen: 0 }).alle).toEqual([]);
+  });
+
+  it('med mange tog tøffer kun de nærmeste, så lyden ikke hakker på et stort kort', () => {
+    // 8 tog: et midt på skærmen, resten længere og længere ude til siden.
+    const otte = Array.from({ length: 8 }, (_, i) => ({ ...midt, id: i + 1, sx: 0.5 + i * 0.12 }));
+    const { alle } = koer(new Lydbillede(() => 0.99), 4, otte, { ...eng, groen: 0 });
+    const toef = alle.filter((h) => h.lyd.startsWith('toef'));
+    const en = koer(new Lydbillede(() => 0.99), 4, [midt], { ...eng, groen: 0 }).alle.filter((h) => h.lyd.startsWith('toef'));
+    expect(toef.length).toBeLessThanOrEqual(en.length * MAKS_TOG_LYD);
+    // Lydene kommer fra de nærmeste tog (lidt til højre), ikke fra dem langt ude.
+    expect(Math.max(...toef.map((h) => h.pan))).toBeLessThanOrEqual(retning(0.5 + (MAKS_TOG_LYD - 1) * 0.12) + 1e-9);
+    // Toget, der holder stille, tæller ikke med blandt de tre.
+    const holder = [{ ...midt, id: 9, fart: 0 }, ...otte];
+    const h = koer(new Lydbillede(() => 0.99), 4, holder, { ...eng, groen: 0 }).alle.filter((x) => x.lyd.startsWith('toef'));
+    expect(h.length).toBe(toef.length);
   });
 });

@@ -8,13 +8,14 @@
 import Phaser from 'phaser';
 import type { Bomme, Overkoersel } from '../core/bomme';
 import { DK, DR, modsat, type Side, type Spor } from '../core/spor';
-import { bilPunkt, type Koeretoej, type Slags, type Trafik } from '../core/trafik';
+import { bilPunkt, type Slags, type Trafik } from '../core/trafik';
 import { erOverkoersel } from '../core/vej';
 import { pyntDybde, vognDybde } from './dybde';
 import type { Sporslags } from '../core/sporTerraen';
 import { bagside } from './sporTegning';
 import { tileToScreen } from './iso';
 import { tegnKasser, type Kasse } from './kasser';
+import { Billedpulje, rundRetning, Stempler, type Tegneflade } from './stempel';
 import { RAMMER, SKALA } from './tegninger';
 import { VEJ_BREDDE } from './vejTegning';
 
@@ -80,11 +81,71 @@ export function tegning(slags: Slags, farve: number): Kasse[] {
 
 const LAENGDE: Record<Slags, number> = { bil: 0.5, traktor: 0.48, bus: 0.82, lastbil: 0.76 };
 
+/** Bommene går ned i så mange trin. */
+const BOM_TRIN = 12;
+
+/** Hvor bommens stolpe står (i ternenes tal): i højre side af vejen, der kommer fra `fra`. */
+function bomFod(o: { k: number; r: number }, fra: Side): { x: number; y: number; hoejre: P } {
+  const l = Math.hypot(DK[fra], DR[fra]);
+  // Ind mod overkørslen (bilens retning) og højre for den.
+  const hx = -DK[fra] / l;
+  const hy = -DR[fra] / l;
+  const hoejre = { x: -hy, y: hx };
+  const ud = 0.42;
+  return { x: o.k - hx * ud + hoejre.x * (VEJ_BREDDE + 0.08), y: o.r - hy * ud + hoejre.y * (VEJ_BREDDE + 0.08), hoejre };
+}
+
+/** Tegn én bom. `lys` er det røde lys, der er tændt (0 eller 1), eller -1. */
+function tegnBom(g: Tegneflade, o: { k: number; r: number; nede: number }, fra: Side, lys: number): void {
+  const fod = bomFod(o, fra);
+  const hoejre = fod.hoejre;
+  const bund = iso(fod.x, fod.y);
+  // Skygge og stolpe.
+  g.fillStyle(0x000000, 0.18);
+  g.fillEllipse(bund.x, bund.y + 1, 14, 7);
+  const H = 20;
+  g.lineStyle(5, INK, 1);
+  g.lineBetween(bund.x, bund.y, bund.x, bund.y - H);
+  g.lineStyle(2.6, 0xf4f1ea, 1);
+  g.lineBetween(bund.x, bund.y, bund.x, bund.y - H);
+  // Bommen: rød og hvid, fra lodret op til vandret ind over vognbanen.
+  const v = (o.nede * Math.PI) / 2;
+  const L = VEJ_BREDDE + 0.08;
+  const LH = 30;
+  const led = { x: fod.x, y: fod.y, h: H - 2 };
+  const ende = { x: fod.x - hoejre.x * L * Math.sin(v), y: fod.y - hoejre.y * L * Math.sin(v), h: led.h + LH * Math.cos(v) };
+  const pkt = (t: number) => iso(led.x + (ende.x - led.x) * t, led.y + (ende.y - led.y) * t, led.h + (ende.h - led.h) * t);
+  const a = pkt(0);
+  const b = pkt(1);
+  g.lineStyle(6.5, INK, 1);
+  g.lineBetween(a.x, a.y, b.x, b.y);
+  for (let i = 0; i < 5; i++) {
+    const p = pkt(i / 5);
+    const q = pkt((i + 1) / 5);
+    g.lineStyle(3.8, i % 2 === 0 ? 0xe8483d : 0xffffff, 1);
+    g.lineBetween(p.x, p.y, q.x, q.y);
+  }
+  // Lysene: en sort plade med to røde lys, der blinker skiftevis.
+  const plade = iso(fod.x, fod.y, H - 7);
+  g.fillStyle(INK, 1);
+  g.fillRoundedRect(plade.x - 8, plade.y - 4, 16, 8, 3);
+  for (const [i, dx] of [[0, -4], [1, 4]] as const) {
+    const taendt = lys === i;
+    if (taendt) {
+      g.fillStyle(0xff3b30, 0.35);
+      g.fillCircle(plade.x + dx, plade.y, 7);
+    }
+    g.fillStyle(taendt ? 0xff3b30 : 0x6b1f1a, 1);
+    g.fillCircle(plade.x + dx, plade.y, 2.8);
+  }
+}
+
 export class VejLag {
   private readonly lag: Phaser.GameObjects.Blitter | null;
-  /** To bomme ved hver overkørsel, efter ternet. */
-  private bomme = new Map<number, Phaser.GameObjects.Graphics[]>();
-  private readonly biler = new Map<number, Phaser.GameObjects.Graphics>();
+  /** Bommene og køretøjerne er stempler (render/stempel.ts): tegnet én gang og genbrugt hvert billede. */
+  private readonly stempler: Stempler;
+  private readonly bommeBilleder: Billedpulje;
+  private readonly biler: Billedpulje;
   private tid = 0;
   /** Tunnelåbningerne, hvor en vej går ind i et bjerg. */
   private tunneler: Phaser.GameObjects.Image[] = [];
@@ -94,6 +155,9 @@ export class VejLag {
     private readonly scene: Phaser.Scene,
     private readonly slags: (k: number, r: number) => Sporslags | null = () => 'jord',
   ) {
+    this.stempler = new Stempler(scene, 'vej');
+    this.bommeBilleder = new Billedpulje(scene);
+    this.biler = new Billedpulje(scene);
     this.lag = scene.textures.exists('ark-vej') ? scene.add.blitter(0, 0, 'ark-vej').setDepth(VEJ_DYBDE) : null;
   }
 
@@ -133,119 +197,62 @@ export class VejLag {
     }
   }
 
-  /** Bommene ved overkørslerne (hvert billede): de går ned og op, og lysene blinker. */
+  /** Bommene ved overkørslerne (hvert billede): de går ned og op, og lysene blinker. Hver bom er et stempel. */
   tegnBomme(vej: Spor, bomme: Bomme, dt: number): void {
     this.tid += dt;
-    const liste = bomme.liste;
-    const findes = new Set(liste.map((o) => o.k * 1000 + o.r));
-    for (const [n, gs] of this.bomme) {
-      if (findes.has(n)) continue;
-      for (const g of gs) g.destroy();
-      this.bomme.delete(n);
-    }
-    for (const o of liste) {
+    this.bommeBilleder.start();
+    for (const o of bomme.liste) {
       const s = vej.sider(o.k, o.r)[0];
       if (s === undefined) continue;
-      let gs = this.bomme.get(o.k * 1000 + o.r);
-      if (!gs) {
-        gs = [this.scene.add.graphics().setScale(SKALA), this.scene.add.graphics().setScale(SKALA)];
-        this.bomme.set(o.k * 1000 + o.r, gs);
-      }
-      this.bom(gs[0], o, s, bomme.blinker(o), 0);
-      this.bom(gs[1], o, modsat(s), bomme.blinker(o), 1);
+      this.bom(o, s, bomme.blinker(o), 0);
+      this.bom(o, modsat(s), bomme.blinker(o), 1);
     }
+    this.bommeBilleder.slut();
   }
 
   /**
    * Én bom: på den side af overkørslen, vejen kommer fra (`fra`), i højre side for bilerne, der kører ind. Bommen
-   * peger ind over deres vognbane og går fra lodret (oppe) til vandret (nede).
+   * peger ind over deres vognbane og går fra lodret (oppe) til vandret (nede). Hvor langt nede den er, rundes til
+   * BOM_TRIN trin, så de samme stempler kan bruges igen.
    */
-  private bom(g: Phaser.GameObjects.Graphics, o: Overkoersel, fra: Side, blink: boolean, nr: number): void {
-    g.clear();
-    const l = Math.hypot(DK[fra], DR[fra]);
-    // Ind mod overkørslen (bilens retning) og højre for den.
-    const hx = -DK[fra] / l;
-    const hy = -DR[fra] / l;
-    const hoejre = { x: -hy, y: hx };
-    const ud = 0.42;
-    const fod = { x: o.k - hx * ud + hoejre.x * (VEJ_BREDDE + 0.08), y: o.r - hy * ud + hoejre.y * (VEJ_BREDDE + 0.08) };
-    g.setDepth(vognDybde(fod.x, fod.y));
-    const bund = iso(fod.x, fod.y);
-    // Skygge og stolpe.
-    g.fillStyle(0x000000, 0.18);
-    g.fillEllipse(bund.x, bund.y + 1, 14, 7);
-    const H = 20;
-    g.lineStyle(5, INK, 1);
-    g.lineBetween(bund.x, bund.y, bund.x, bund.y - H);
-    g.lineStyle(2.6, 0xf4f1ea, 1);
-    g.lineBetween(bund.x, bund.y, bund.x, bund.y - H);
-    // Bommen: rød og hvid, fra lodret op til vandret ind over vognbanen.
-    const v = (o.nede * Math.PI) / 2;
-    const L = VEJ_BREDDE + 0.08;
-    const LH = 30;
-    const led = { x: fod.x, y: fod.y, h: H - 2 };
-    const ende = { x: fod.x - hoejre.x * L * Math.sin(v), y: fod.y - hoejre.y * L * Math.sin(v), h: led.h + LH * Math.cos(v) };
-    const pkt = (t: number) => iso(led.x + (ende.x - led.x) * t, led.y + (ende.y - led.y) * t, led.h + (ende.h - led.h) * t);
-    const a = pkt(0);
-    const b = pkt(1);
-    g.lineStyle(6.5, INK, 1);
-    g.lineBetween(a.x, a.y, b.x, b.y);
-    for (let i = 0; i < 5; i++) {
-      const p = pkt(i / 5);
-      const q = pkt((i + 1) / 5);
-      g.lineStyle(3.8, i % 2 === 0 ? 0xe8483d : 0xffffff, 1);
-      g.lineBetween(p.x, p.y, q.x, q.y);
-    }
-    // Lysene: en sort plade med to røde lys, der blinker skiftevis.
-    const lys = iso(fod.x, fod.y, H - 7);
-    g.fillStyle(INK, 1);
-    g.fillRoundedRect(lys.x - 8, lys.y - 4, 16, 8, 3);
+  private bom(o: Overkoersel, fra: Side, blink: boolean, nr: number): void {
+    const nede = Math.round(o.nede * BOM_TRIN) / BOM_TRIN;
     const fase = Math.floor(this.tid * 3 + nr) % 2;
-    for (const [i, dx] of [[0, -4], [1, 4]] as const) {
-      const taendt = blink && fase === i;
-      if (taendt) {
-        g.fillStyle(0xff3b30, 0.35);
-        g.fillCircle(lys.x + dx, lys.y, 7);
-      }
-      g.fillStyle(taendt ? 0xff3b30 : 0x6b1f1a, 1);
-      g.fillCircle(lys.x + dx, lys.y, 2.8);
-    }
+    const lys = blink ? fase : -1;
+    const fod = bomFod(o, fra);
+    const p = iso(fod.x, fod.y);
+    const st = this.stempler.hent(`bom-${fra}-${nede}-${lys}`, (g) => tegnBom(g, { ...o, nede }, fra, lys), -p.x, -p.y);
+    this.bommeBilleder.vis(st, p.x, p.y, vognDybde(fod.x, fod.y));
   }
 
-  /** Køretøjerne (hvert billede). */
+  /** Køretøjerne (hvert billede). Hver slags, farve og retning er et stempel. */
   tegnTrafik(vej: Spor, trafik: Trafik): void {
-    const findes = new Set(trafik.koeretoejer.map((b) => b.id));
-    for (const [id, g] of this.biler) {
-      if (findes.has(id)) continue;
-      g.destroy();
-      this.biler.delete(id);
+    this.biler.start();
+    for (const b of trafik.koeretoejer) {
+      const p = bilPunkt(vej, b.p);
+      // I en tunnel ses køretøjet ikke.
+      if (this.slags(Math.round(p.x), Math.round(p.y)) === 'tunnel') continue;
+      const ret = rundRetning(p.rx, p.ry);
+      const st = this.stempler.hent(`${b.slags}-${b.farve % FARVER[b.slags].length}-${ret.trin}`, (g) =>
+        tegnKasser(g, 0, 0, ret.rx, ret.ry, tegning(b.slags, b.farve), { laengde: LAENGDE[b.slags], bredde: 0.36 }),
+      );
+      const m = iso(p.x, p.y);
+      this.biler.vis(st, m.x, m.y, vognDybde(p.x, p.y));
     }
-    for (const b of trafik.koeretoejer) this.koeretoej(vej, b);
+    this.biler.slut();
   }
 
-  private koeretoej(vej: Spor, b: Koeretoej): void {
-    let g = this.biler.get(b.id);
-    if (!g) {
-      g = this.scene.add.graphics().setScale(SKALA);
-      this.biler.set(b.id, g);
-    }
-    g.clear();
-    const p = bilPunkt(vej, b.p);
-    // I en tunnel ses køretøjet ikke.
-    const skjult = this.slags(Math.round(p.x), Math.round(p.y)) === 'tunnel';
-    g.setVisible(!skjult);
-    if (skjult) return;
-    g.setDepth(vognDybde(p.x, p.y));
-    tegnKasser(g, p.x, p.y, p.rx, p.ry, tegning(b.slags, b.farve), { laengde: LAENGDE[b.slags], bredde: 0.36 });
+  /** Til tests og målinger: køretøjer og bomme på kortet, og stempler. */
+  get tal(): { biler: number; bomme: number; stempler: number } {
+    return { biler: this.biler.synlige, bomme: this.bommeBilleder.synlige, stempler: this.stempler.antal };
   }
 
   fjern(): void {
     this.lag?.destroy();
     for (const t of this.tunneler) t.destroy();
-    for (const gs of this.bomme.values()) for (const g of gs) g.destroy();
-    this.bomme.clear();
-    for (const g of this.biler.values()) g.destroy();
-    this.biler.clear();
+    this.bommeBilleder.fjern();
+    this.biler.fjern();
+    this.stempler.fjern();
   }
 }
 

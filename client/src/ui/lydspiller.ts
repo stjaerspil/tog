@@ -1,13 +1,17 @@
-// Kopieret fra age-of-stjaer @ 5732eca
+// Kopieret fra age-of-stjaer @ 5732eca (med større lydbuffer, genbrugt støj og et loft over lyde på én gang)
 /**
  * Spiller lydeffekterne (opskrifterne i lyde.ts) og talen (små lydfiler i client/tale) gennem Web Audio.
  *
  * - Lyden slås til og fra med højttaleren i den fælles topbjælke (StjaerLyd.erSlukket()).
  * - iPad giver først lyd efter et tryk: lyden vækkes ved hvert tryk, til den kører.
+ * - Lyden får en stor buffer (latencyHint 'playback'): et tryk lyder et øjeblik senere, men lyd og musik hakker ikke,
+ *   når en iPad har travlt med at tegne et stort kort.
+ * - Støjen til en lyd laves én gang pr. længde og genbruges (før blev den regnet ud for hvert tøf).
+ * - Højst MAKS_STEMMER lyde på én gang fra lydbilledet (`fri`). Resten springes over.
  * - Talen: ligger der en fil i client/tale med en tings navn (fx `trex.mp3`), siges den. Mangler filen, er der stille.
  *   Hvilke ord der kan indtales, står i docs/tale.md.
  */
-import { LYDE, type Lyd, type LydNavn, type Stoej, type Tone } from './lyde';
+import { LYDE, varighed, type Lyd, type LydNavn, type Stoej, type Tone } from './lyde';
 
 /** Hvordan én lyd spilles: styrke 0-1, retning -1 (venstre) til 1 (højre), og et lavpasfilter i Hz (dæmpet, fx i en tunnel). */
 export interface LydValg {
@@ -30,11 +34,17 @@ const TALEFILER: Record<string, string> = Object.fromEntries(
 );
 
 const STYRKE = 0.8;
+/** Højst så mange lyde fra lydbilledet (`fri`) på én gang. */
+export const MAKS_STEMMER = 12;
 
 class Lydspiller {
   private ctx: AudioContext | null = null;
   private ud: GainNode | null = null;
   private sidst = new Map<string, number>();
+  /** Færdig støj (med fade ud), efter antal punkter. */
+  private stoejBuffere = new Map<number, AudioBuffer>();
+  /** Hvornår de lyde, der lyder nu, slutter (lydens tid). */
+  private stemmer: number[] = [];
   private tale = new Map<string, Promise<AudioBuffer | null>>();
   private taler: AudioBufferSourceNode | null = null;
   /** Det ord, der sidst blev bedt om. Et ord, hvis fil først er hentet senere, siges ikke. */
@@ -60,7 +70,11 @@ class Lydspiller {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
       try {
-        this.ctx = new AC();
+        try {
+          this.ctx = new AC({ latencyHint: 'playback' });
+        } catch {
+          this.ctx = new AC();
+        }
         this.ud = this.ctx.createGain();
         this.ud.gain.value = STYRKE;
         this.ud.connect(this.ctx.destination);
@@ -94,6 +108,12 @@ class Lydspiller {
     this.noter(navn);
     const c = this.ctx;
     if (this.slukket || !c || !this.ud || c.state !== 'running') return;
+    if (valg.fri) {
+      const nu = c.currentTime;
+      this.stemmer = this.stemmer.filter((t) => t > nu);
+      if (this.stemmer.length >= MAKS_STEMMER) return;
+      this.stemmer.push(nu + varighed(l));
+    }
     const ind = this.kaede(c, valg);
     for (const d of l.dele) {
       if ('stoej' in d) this.stoej(c, d, ind);
@@ -142,9 +162,13 @@ class Lydspiller {
   private stoej(c: AudioContext, d: Stoej, ind: AudioNode): void {
     const t = c.currentTime + (d.efter ?? 0);
     const n = Math.max(1, Math.floor(c.sampleRate * d.varighed));
-    const buf = c.createBuffer(1, n, c.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    let buf = this.stoejBuffere.get(n);
+    if (!buf) {
+      buf = c.createBuffer(1, n, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      this.stoejBuffere.set(n, buf);
+    }
     const src = c.createBufferSource();
     src.buffer = buf;
     const f = c.createBiquadFilter();
