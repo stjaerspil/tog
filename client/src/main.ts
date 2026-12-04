@@ -41,7 +41,8 @@ let migNu: Mig = NO_PLAYER;
 const mappe = new KortMappe(lager, () => ({ kort: scene().kort, byer: TOGKORT_BYER }));
 
 /** Hvem spiller? Sporet gemmes pr. profil. Uden svar fra portalen spilles der som gæst. */
-const migKlar = startTop().then((mig) => {
+/** Svaret på, hvem der spiller: med det samme, eller senere, hvis den fælles top kom frem efter ventetiden. */
+function migKendt(mig: Mig): void {
   migNu = mig;
   document.body.dataset.player = mig.player?.id ?? '';
   // Musikken er et punkt i burgermenuen, under lyden.
@@ -50,7 +51,8 @@ const migKlar = startTop().then((mig) => {
   mappe.start(mig);
   // Svarede portalen først efter ventetiden, startes spillet igen med profilens eget spor.
   if (spil && spil.spiller !== (mig.player?.id ?? null)) startSpil();
-});
+}
+const migKlar = startTop([], migKendt).then(migKendt);
 // Toget holder stille, mens burgermenuen er åben.
 window.addEventListener('stjaer:menu', (e) => {
   menuAaben = !!(e as CustomEvent<{ aaben?: boolean }>).detail?.aaben;

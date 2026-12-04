@@ -65,39 +65,68 @@ declare global {
   }
 }
 
-/** Hent et script. Findes det ikke, eller er det langsomt, går vi videre uden. */
-function hentScript(src: string, findes: () => boolean, timeoutMs: number): Promise<void> {
+// Kopieret fra age-of-stjaer @ eec19ec (den fælles top tegnes, også når den kommer efter ventetiden).
+/**
+ * Hent et script. Findes det ikke, eller er det langsomt, går vi videre uden. Kommer et langsomt script alligevel
+ * frem efter ventetiden, kaldes `senere` (fx så den fælles top stadig tegnes på en langsom iPad).
+ */
+function hentScript(src: string, findes: () => boolean, timeoutMs: number, senere?: () => void): Promise<void> {
   return new Promise((done) => {
     if (findes()) return done();
+    let forSent = false;
     const s = document.createElement('script');
     s.src = src;
-    s.onload = s.onerror = () => done();
-    window.setTimeout(done, timeoutMs);
+    s.onload = s.onerror = () => {
+      if (forSent && findes()) senere?.();
+      done();
+    };
+    window.setTimeout(() => {
+      forSent = true;
+      done();
+    }, timeoutMs);
     document.head.appendChild(s);
   });
 }
 
 /** Hent den fælles top (udseende og kode). */
-function hentTop(timeoutMs: number): Promise<void> {
+function hentTop(timeoutMs: number, senere: () => void): Promise<void> {
   const l = document.createElement('link');
   l.rel = 'stylesheet';
   l.href = `${TOP}.css`;
   document.head.appendChild(l);
-  return hentScript(`${TOP}.js`, () => !!window.StjaerTop, timeoutMs);
+  return hentScript(`${TOP}.js`, () => !!window.StjaerTop, timeoutMs, senere);
+}
+
+/** Toppen tegnes kun én gang, også hvis den først kommer frem efter ventetiden. */
+let topStartet: Promise<Mig> | null = null;
+function tegnTop(punkter: MenuPunkt[]): Promise<Mig> {
+  if (!topStartet) {
+    try {
+      topStartet = window.StjaerTop!.start(null, { punkter }).catch(() => NO_PLAYER);
+    } catch {
+      topStartet = Promise.resolve(NO_PLAYER);
+    }
+  }
+  return topStartet;
 }
 
 /**
  * Tegn den fælles top oven på spillet (tilbage til kortet, og menuen med spiller, log ind, lyd og spillets egne punkter),
- * og find ud af, hvem der spiller. Uden portalen eller toppen spilles der som gæst.
+ * og find ud af, hvem der spiller. Uden portalen eller toppen spilles der som gæst. Er toppen for langsom (fx første
+ * gang på en iPad), går spillet videre uden, men toppen tegnes, så snart den kommer, og `senere` får svaret på, hvem
+ * der spiller. Ellers kunne tilbage-pilen til kortet mangle, til siden blev hentet igen.
  */
-export async function startTop(punkter: MenuPunkt[] = []): Promise<Mig> {
-  await Promise.all([hentScript(SDK, () => !!window.Stjaer, 3000), hentTop(3000)]);
-  if (!window.StjaerTop) return NO_PLAYER;
-  try {
-    return await window.StjaerTop.start(null, { punkter });
-  } catch {
+export async function startTop(punkter: MenuPunkt[] = [], senere?: (mig: Mig) => void): Promise<Mig> {
+  let ventetidOver = false;
+  const kommerSenere = () => {
+    if (ventetidOver && !topStartet) void tegnTop(punkter).then((m) => senere?.(m));
+  };
+  await Promise.all([hentScript(SDK, () => !!window.Stjaer, 3000), hentTop(3000, kommerSenere)]);
+  if (!window.StjaerTop) {
+    ventetidOver = true;
     return NO_PLAYER;
   }
+  return tegnTop(punkter);
 }
 
 /** Læg et af spillets egne punkter i burgermenuen (efter startTop). Uden toppen: null. */
