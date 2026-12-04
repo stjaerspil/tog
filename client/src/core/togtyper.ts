@@ -3,7 +3,7 @@
  * Tegningerne ligger i render/togTegning.ts under samme navn.
  */
 
-export type TogType = 'damp' | 'brio' | 'hurtig' | 'gods' | 'toemmer' | 'tank' | 'cirkus' | 'el';
+export type TogType = 'damp' | 'trae' | 'hurtig' | 'gods' | 'toemmer' | 'tank' | 'cirkus' | 'el';
 
 export interface TogInfo {
   type: TogType;
@@ -18,7 +18,7 @@ export interface TogInfo {
 /** Kataloget i den rækkefølge, det vises. Damplokomotivet først. */
 export const KATALOG: readonly TogInfo[] = [
   { type: 'damp', fart: 1.2, passagerer: true, vogne: 3 },
-  { type: 'brio', fart: 1.4, passagerer: true, vogne: 2 },
+  { type: 'trae', fart: 1.4, passagerer: true, vogne: 2 },
   { type: 'hurtig', fart: 2.2, passagerer: true, vogne: 3 },
   { type: 'el', fart: 1.7, passagerer: true, vogne: 2 },
   { type: 'cirkus', fart: 1.1, passagerer: false, vogne: 4 },
@@ -31,7 +31,7 @@ export const KATALOG: readonly TogInfo[] = [
 export const MIN_VOGNE = 0;
 export const MAKS_VOGNE = 8;
 
-export const STANDARD: TogType = 'brio';
+export const STANDARD: TogType = 'trae';
 
 export function togInfo(type: string): TogInfo {
   return KATALOG.find((t) => t.type === type) ?? KATALOG.find((t) => t.type === STANDARD)!;

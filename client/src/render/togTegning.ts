@@ -376,9 +376,10 @@ export const TEGNINGER: Record<TogType, TogTegning> = {
     vogne: [person(0xc0392b, 0x5a5250), person(0x2e7d4f, 0x5a5250)],
     roeg: DAMP_ROEG,
   },
-  brio: {
-    loko: damp(0x2f6fd6, 0xe8483d),
-    vogne: [aaben(0xffd23f), aaben(0x5cb848)],
+  // Et legetøjstog af lyst træ med et grønt lokomotiv.
+  trae: {
+    loko: damp(0x2e7d4f, 0xffd23f),
+    vogne: [aaben(0xd9a35f), aaben(0xc08a4c)],
     roeg: DAMP_ROEG,
   },
   hurtig: { loko: hurtigLoko, vogne: [hurtigVogn()] },
@@ -395,7 +396,7 @@ export const TEGNINGER: Record<TogType, TogTegning> = {
 
 /** Tegningen af vognen nummer `nr` (0 er lokomotivet). */
 export function vognTegning(type: TogType, nr: number): Del[] {
-  const t = TEGNINGER[type] ?? TEGNINGER.brio;
+  const t = TEGNINGER[type] ?? TEGNINGER.trae;
   return nr === 0 ? t.loko : t.vogne[(nr - 1) % t.vogne.length];
 }
 

@@ -7,7 +7,7 @@
  * kan et tog ikke dreje. Et tern med kun én forbindelse er en ende med en stopklods midt i ternet.
  *
  * Et tern kan også have tre eller fire forbindelser:
- * - Tre er et sporskifte (som Brio): den ene side er stammen, og fra den kan toget køre ud ad begge de to andre.
+ * - Tre er et sporskifte (som på en legetøjsbane): den ene side er stammen, og fra den kan toget køre ud ad begge de to andre.
  *   Den vej, der er mest lige, er "lige ud" (hovedet), den anden er grenen. Kommer toget fra stammen, kører det lige
  *   ud eller ud ad grenen, alt efter hvordan skiftet står. Kommer det fra en af de to andre sider, kører det altid ud
  *   ad stammen.

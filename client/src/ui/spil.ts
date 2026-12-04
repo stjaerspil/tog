@@ -683,7 +683,7 @@ export class Spil {
   saetTog(k: number, r: number): boolean {
     for (const t of [...this.flok.tog]) this.flok.fjern(t);
     this.passagerer.tomToget();
-    return this.nytTog(k, r, 'brio', 2);
+    return this.nytTog(k, r, 'trae', 2);
   }
 
   luk(): void {
