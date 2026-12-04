@@ -15,15 +15,15 @@ Opskrifterne står i `client/src/ui/lyde.ts`, og hvornår de lyder, regnes ud i 
 
 ## Baggrundsmusik
 
-Spillet spiller tre stykker efter hinanden (`client/musik/`). Lytteprøver af flere stykker ligger i projektets
+Spillet spiller tre stykker efter hinanden, børnemarchen først (Martins valg 4/12-2026) (`client/musik/`). Lytteprøver af flere stykker ligger i projektets
 filer (`tog-lyd/proeve/`), så Martin kan vælge andre.
 Alle kan bruges under licensen **CC0** (public domain): fri brug, også i et offentligt repo, ingen krav om kreditering.
 `node tools/licenstjek.mjs` tjekker, at hver fil i `client/musik/` står i tabellen her med CC0.
 
 | Fil | Original titel | Komponist (OpenGameArt-bruger) | Licens | Kilde |
 |---|---|---|---|---|
-| `regnbuetog.mp3` | The Rainbow Train | Spring Spring | CC0 (blandt flere) | https://opengameart.org/content/the-rainbow-train |
 | `boernemarch.mp3` | Children's March Theme | cleytonkauffman | CC0 | https://opengameart.org/content/childrens-march-theme |
+| `regnbuetog.mp3` | The Rainbow Train | Spring Spring | CC0 (blandt flere) | https://opengameart.org/content/the-rainbow-train |
 | `byen.mp3` | Town Theme RPG | cynicmusic | CC0 | https://opengameart.org/content/town-theme-rpg |
 
 Filerne er lagt på -27 LUFS og gemt som MP3, 64 kb/s stereo:

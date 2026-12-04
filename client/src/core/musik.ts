@@ -7,7 +7,7 @@
 import { load, save, storageKey, type KeyValueStore } from './profil';
 
 /** Musikstykkerne i den rækkefølge, de spilles (filnavn i client/musik uden endelse). Alle er CC0, se docs/musik.md. */
-export const SPILLELISTE = ['regnbuetog', 'boernemarch', 'byen'] as const;
+export const SPILLELISTE = ['boernemarch', 'regnbuetog', 'byen'] as const;
 
 /** Musikkens styrke i forhold til lydeffekterne (filerne er selv lagt på -27 LUFS). */
 export const MUSIK_STYRKE = 0.6;

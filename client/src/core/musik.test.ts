@@ -22,7 +22,7 @@ describe('musik', () => {
   });
 
   it('spiller stykkerne efter hinanden og starter forfra', () => {
-    expect(SPILLELISTE[0]).toBe('regnbuetog');
+    expect(SPILLELISTE[0]).toBe('boernemarch');
     expect(naesteStykke(0)).toBe(1);
     expect(naesteStykke(SPILLELISTE.length - 1)).toBe(0);
   });
