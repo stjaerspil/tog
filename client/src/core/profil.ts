@@ -49,9 +49,14 @@ export function save(store: KeyValueStore, key: string, value: unknown): boolean
 }
 
 /** Et lager i hukommelsen: til tests, og når localStorage ikke findes. */
-export function memoryStore(): KeyValueStore {
+export function memoryStore(): KeyValueStore & { readonly length: number; key(i: number): string | null } {
   const map = new Map<string, string>();
   return {
+    // length og key som i localStorage, så alle nøgler kan findes (core/kortmappe.ts).
+    get length() {
+      return map.size;
+    },
+    key: (i: number) => [...map.keys()][i] ?? null,
     getItem: (k) => map.get(k) ?? null,
     setItem: (k, v) => void map.set(k, v),
     removeItem: (k) => void map.delete(k),
