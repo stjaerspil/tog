@@ -188,6 +188,18 @@ declare global {
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
       saetTog: (kol: number, raek: number) => boolean;
+      /** Byerne, stationerne og passagererne (fase 2). */
+      passagerer: () => {
+        byer: { id: number; farve: string; k: number; r: number }[];
+        stationer: { by: number; k: number; r: number }[];
+        ventende: Record<number, number[]>;
+        iToget: number[];
+        leveret: number;
+        paaVej: number;
+        vedStation: boolean;
+      } | null;
+      /** Byg en station på ternet (som et tryk med station-knappen). */
+      saetStation: (kol: number, raek: number) => boolean;
       /** Lad tiden gå (sekunder) med det samme. */
       spol: (sekunder: number) => void;
       lyde: () => string[];
@@ -245,6 +257,20 @@ window.tog = {
     return skaerm(p.x, p.y);
   },
   saetTog: (k, r) => spil?.saetTog(k, r) ?? false,
+  passagerer: () => {
+    if (!spil) return null;
+    const p = spil.passagerer;
+    return {
+      byer: spil.byer.map((b) => ({ ...b })),
+      stationer: p.stationer.map((s) => ({ ...s })),
+      ventende: Object.fromEntries(p.stationer.map((s) => [s.by, p.venter(s.by).map((x) => x.til)])),
+      iToget: p.iToget.map((x) => x.til),
+      leveret: p.leveret,
+      paaVej: spil.paaVej,
+      vedStation: (spil.tog?.vedStation ?? 0) > 0,
+    };
+  },
+  saetStation: (k, r) => spil?.bygStation(k, r) ?? false,
   spol: (sek) => {
     for (let t = 0; t < sek; t += 0.05) spil?.tik(0.05);
   },

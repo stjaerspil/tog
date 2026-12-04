@@ -13,9 +13,13 @@
 import type { Kort } from './kort';
 import { afstand, DK, DR, modsat, SIDER, skraa, type Side, type Spor, type Tern } from './spor';
 import { sporLinje, type SporLinje } from './sporLinje';
+import { byPaa, TOGKORT_BYER, type By } from './byer';
 
-/** Kan der ligge vej på ternet? Kun på græs: ingen veje over vand eller gennem bjerge endnu. */
-export const vejKanLigge = (kort: Kort) => (k: number, r: number): boolean => kort.indenfor(k, r) && kort.hent(k, r) === 'graes';
+/** Kan der ligge vej på ternet? Kun på græs: ingen veje over vand eller gennem bjerge endnu, og ikke gennem byernes huse. */
+export const vejKanLigge =
+  (kort: Kort, byer: readonly By[] = TOGKORT_BYER) =>
+  (k: number, r: number): boolean =>
+    kort.indenfor(k, r) && kort.hent(k, r) === 'graes' && !byPaa(byer, k, r);
 
 /** Retningen, hvis ternet har netop ét lige stykke (to sider over for hinanden). Ellers null. */
 function ligeStykke(s: Spor, k: number, r: number): Side | null {
