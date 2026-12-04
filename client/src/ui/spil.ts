@@ -117,13 +117,16 @@ export class Spil {
   ) {
     this.lagerNoegle = storageKey(spiller, 'spor');
     const kort = scene.kort;
-    this.kanLigge = kanLigge(kort);
+    const ligger = kanLigge(kort);
+    // Ikke på en landingsbane (ui/liv.ts).
+    this.kanLigge = (k, r) => ligger(k, r) && !this.liv?.paaBane(k, r);
     this.kanSkifte = kanSkifte(kort);
     this.kanSkraa = kanSkraa(kort);
     this.iTunnel = (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'bjerg';
     this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, this.kanLigge, this.kanSkifte, this.kanSkraa) ?? new Spor(kort.stoerrelse);
     this.vejNoegle = storageKey(spiller, 'vej');
-    this.vejKanLigge = vejKanLigge(kort);
+    const vejLigger = vejKanLigge(kort);
+    this.vejKanLigge = (k, r) => vejLigger(k, r) && !this.liv?.paaBane(k, r);
     const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, this.vejKanLigge, this.vejKanLigge);
     // En vej, der ikke passer til sporet (gået i stykker), læses ikke.
     this.vej = vej && passer(this.spor, vej) ? vej : new Spor(kort.stoerrelse);
@@ -153,7 +156,7 @@ export class Spil {
       const t = kort.hent(k, r);
       const u = t === 'graes' ? 'jord' : t === 'vand' || t === 'vadested' ? 'vand' : null;
       return u !== null && underlag(art).includes(u);
-    });
+    }, (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'graes' && !this.spor.harSpor(k, r) && !this.vej.harSpor(k, r));
 
     scene.events.on('update', this.opdater);
     scene.game.events.on('tog-tryk', this.tryk);

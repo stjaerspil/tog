@@ -91,6 +91,8 @@ export const LYDE = {
   hop: { dele: [tone(330, 0.12, 'triangle', 0.14, 660)], pause: 60 },
   /** Båden: et tut i hornet. */
   tut: { dele: [tone(233, 0.6, 'sawtooth', 0.06, 230), tone(349, 0.6, 'triangle', 0.06, 345)], pause: 500 },
+  /** Et propelfly brummer. */
+  brum: { dele: [tone(95, 0.9, 'sawtooth', 0.07, 120), tone(190, 0.9, 'square', 0.025, 240), stoej(0.9, 0.06, 600)], pause: 700 },
   /** En båd sættes i vandet. */
   plask: { dele: [stoej(0.3, 0.14, 2400), tone(300, 0.15, 'sine', 0.06, 120)], pause: 100 },
 } satisfies Record<string, Lyd>;
