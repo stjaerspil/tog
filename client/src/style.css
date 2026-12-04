@@ -109,18 +109,18 @@ body {
   }
 }
 
-/* Telefon på højkant: værktøjerne skal være på én linje, men stadig over 64 punkter. */
+/* Telefon på højkant: fem værktøjer skal være på én linje, stadig mindst 64 punkter (5 x 64 + 4 x 6 + 16 = 360). */
 @media (max-width: 480px) {
   .vaerktoej .knap {
-    width: 68px;
-    height: 68px;
+    width: 64px;
+    height: 64px;
   }
   .vaerktoej .knap img {
-    width: 46px;
-    height: 46px;
+    width: 44px;
+    height: 44px;
   }
   .vaerktoej {
-    gap: 10px;
+    gap: 6px;
   }
 }
 

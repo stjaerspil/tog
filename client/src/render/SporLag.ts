@@ -260,10 +260,18 @@ export class TogLag {
    * Tegn togene (hvert billede). Hver vogn er sin egen Graphics, så den kan ligge i rigtig dybde. En vogn, hvis midte er
    * i et tern, hvor `skjult` siger ja (en tunnel), ses ikke.
    */
-  tegn(spor: Spor, alle: readonly Tog[], skjult: (k: number, r: number) => boolean = () => false, dt = 0): void {
+  tegn(
+    spor: Spor,
+    alle: readonly Tog[],
+    skjult: (k: number, r: number) => boolean = () => false,
+    dt = 0,
+    /** Passagererne i hvert tog (fase 2): ballonernes farve. To i hver vogn bag lokomotivet. */
+    passagerer: (t: Tog) => readonly number[] = () => [],
+  ): void {
     this.tegnRoeg(spor, alle, skjult, dt);
     let n = 0;
     for (const tog of alle) {
+      const folk = passagerer(tog);
       tog.vogne(spor).forEach((plads, i) => {
         const p = punkt(spor, plads);
         if (skjult(Math.round(p.x), Math.round(p.y))) return;
@@ -277,9 +285,31 @@ export class TogLag {
         // Vognene har samme rækkefølge set fra lokomotivet.
         const kasser = vognTegning(tog.type as TogType, Math.abs(i - tog.loko));
         malFlader(g, vognFlader(p.x, p.y, p.rx * vend, p.ry * vend, kasser));
+        const nr = Math.abs(i - tog.loko);
+        if (nr > 0 && folk.length > 0) this.passagerer(g, p.x, p.y, p.rx, p.ry, folk.slice((nr - 1) * 2, nr * 2));
       });
     }
     for (let i = n; i < this.g.length; i++) this.g[i].clear().setVisible(false);
+  }
+
+  /** Hoveder med balloner, der stikker op af en vogn. */
+  private passagerer(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, farver: readonly number[]): void {
+    farver.forEach((farve, i) => {
+      const f = farver.length === 1 ? 0 : i === 0 ? 0.14 : -0.14;
+      const h = iso(x + rx * f, y + ry * f, 24);
+      g.fillStyle(0xf5c9a0, 1);
+      g.fillCircle(h.x, h.y, 4.5);
+      g.lineStyle(1.8, INK, 1);
+      g.strokeCircle(h.x, h.y, 4.5);
+      g.lineStyle(1.5, INK, 1);
+      g.lineBetween(h.x + 3, h.y, h.x + 5, h.y - 12);
+      g.fillStyle(farve, 1);
+      g.fillEllipse(h.x + 5, h.y - 18, 12, 14);
+      g.lineStyle(2, INK, 1);
+      g.strokeEllipse(h.x + 5, h.y - 18, 12, 14);
+      g.fillStyle(0xffffff, 0.65);
+      g.fillCircle(h.x + 2.5, h.y - 21, 2);
+    });
   }
 
   /** Damplokomotiverne puster røg ud af skorstenen, mens de kører. Skyerne stiger op, vokser og forsvinder. */

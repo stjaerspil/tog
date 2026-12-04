@@ -12,6 +12,8 @@
  *   flere tog på samme spor: de venter på hinanden (core/togflok.ts). Én finger flytter kortet.
  * - Et tryk på et tog får det til at fløjte og stoppe, og et tryk mere får det til at køre igen. Med viskelæderet
  *   løfter et tryk toget af sporet.
+ * - Station-knappen (fase 2): et tryk på et lige spor tæt ved en by bygger byens station. Ved byer med station kommer
+ *   der passagerer med en ballon i farven på den by, de skal til. Toget holder ved stationerne, og de stiger af og på.
  * - Trykkes den valgte knap igen, er ingen valgt, og én finger flytter kortet.
  * - Sporskifter, krydsninger, broer og tunneler tegnes med sporet (core/spor.ts og core/sporTerraen.ts). Et tryk på
  *   et sporskifte eller dets håndtag skifter vej med et klonk (med spor-knappen, tog-knappen eller ingen knap valgt).
@@ -22,13 +24,16 @@
 import { load, save, storageKey, type KeyValueStore } from '../core/profil';
 import { ens, Spor, ternPaaVejen, type Tern } from '../core/spor';
 import { kanBygges, type SporLinje } from '../core/sporLinje';
-import { kanLigge, kanSkifte, kanSkraa } from '../core/sporTerraen';
+import { kanLigge, kanSkifte, kanSkraa, sporslags } from '../core/sporTerraen';
 import { punkt, Tog } from '../core/tog';
 import { Togflok } from '../core/togflok';
 import { togInfo, type TogType } from '../core/togtyper';
 import { Bomme } from '../core/bomme';
 import { Trafik } from '../core/trafik';
 import { erOverkoersel, linjeMed, overkoersler, passer, vejKanLigge } from '../core/vej';
+import { byPaa, byTern, TOGKORT_BYER, type By } from '../core/byer';
+import { Passagerer } from '../core/passagerer';
+import { ByLag } from '../render/ByLag';
 import type { KortScene, Tegner } from '../render/KortScene';
 import { screenToTile, screenToTileF, TILE_H, tileToScreen } from '../render/iso';
 import { haandtag, SporLag, TogLag } from '../render/SporLag';
@@ -36,7 +41,7 @@ import { VejLag } from '../render/VejLag';
 import { Katalog } from './katalog';
 import { lydspiller } from './lydspiller';
 
-export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog';
+export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog' | 'station';
 /** Det, en streg bygger: spor eller vej. */
 type Net = 'spor' | 'vej';
 
@@ -73,6 +78,13 @@ export class Spil {
   readonly flok = new Togflok();
   /** Togkataloget over værktøjerne (ses med tog-knappen). */
   readonly katalog: Katalog;
+  /** Byerne på kortet, stationerne og passagererne (fase 2). */
+  readonly byer: readonly By[] = TOGKORT_BYER;
+  readonly passagerer: Passagerer;
+  private readonly byLag: ByLag;
+  /** Kan en station ligge på ternet (på jorden, ikke på en bro eller i en tunnel)? */
+  private readonly maaStation: (k: number, r: number) => boolean;
+  private readonly stationNoegle: string;
   /** Vejene: et net for sig med samme regler for at tegne som sporet (core/vej.ts). */
   vej: Spor;
   readonly trafik = new Trafik();
@@ -119,19 +131,32 @@ export class Spil {
     readonly spiller: string | null,
   ) {
     this.lagerNoegle = storageKey(spiller, 'spor');
+    this.stationNoegle = storageKey(spiller, 'stationer');
     const kort = scene.kort;
-    this.kanLigge = kanLigge(kort);
+    const terraen = kanLigge(kort);
+    // Ingen spor gennem byernes huse.
+    this.kanLigge = (k, r) => terraen(k, r) && !byPaa(this.byer, k, r);
+    this.maaStation = (k, r) => kort.indenfor(k, r) && sporslags(kort.hent(k, r)) === 'jord';
     this.kanSkifte = kanSkifte(kort);
     this.kanSkraa = kanSkraa(kort);
     this.iTunnel = (k, r) => kort.indenfor(k, r) && kort.hent(k, r) === 'bjerg';
-    this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, this.kanLigge, this.kanSkifte, this.kanSkraa) ?? new Spor(kort.stoerrelse);
+    this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, terraen, this.kanSkifte, this.kanSkraa) ?? new Spor(kort.stoerrelse);
+    // Spor, der blev lagt, før byerne kom, fjernes, hvor husene står.
+    for (const b of this.byer) for (const [k, r] of byTern(b)) this.spor.fjern(k, r);
     this.vejNoegle = storageKey(spiller, 'vej');
     this.vejKanLigge = vejKanLigge(kort);
-    const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, this.vejKanLigge, this.vejKanLigge);
+    const graes = vejKanLigge(kort, []);
+    const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, graes, graes);
+    // Veje, der blev lagt, før byerne kom, fjernes, hvor husene står.
+    for (const b of this.byer) for (const [k, r] of byTern(b)) vej?.fjern(k, r);
     // En vej, der ikke passer til sporet (gået i stykker), læses ikke.
     this.vej = vej && passer(this.spor, vej) ? vej : new Spor(kort.stoerrelse);
+    this.passagerer = new Passagerer(this.byer);
+    this.passagerer.laes(load(lager, this.stationNoegle, null), this.spor, this.maaStation);
     this.sporLag = new SporLag(scene, kort);
     this.vejLag = new VejLag(scene);
+    this.byLag = new ByLag(scene, this.byer);
+    this.byLag.tegnStationer(this.spor, this.passagerer);
     this.togLag = new TogLag(scene);
     this.sporLag.tegn(this.spor);
     this.nyeVeje();
@@ -140,7 +165,7 @@ export class Spil {
     this.rod.className = 'hud';
     const bund = document.createElement('div');
     bund.className = 'vaerktoej';
-    for (const [navn, ikon] of [['spor', 'spor'], ['vej', 'vej'], ['visk', 'viskelaeder'], ['tog', 'tog']] as const) {
+    for (const [navn, ikon] of [['spor', 'spor'], ['vej', 'vej'], ['visk', 'viskelaeder'], ['tog', 'tog'], ['station', 'station']] as const) {
       const b = knap(navn, ikon, () => this.vaelg(this.vaerktoej === navn ? null : navn));
       this.knapper.set(navn, b);
       bund.append(b);
@@ -169,7 +194,13 @@ export class Spil {
     if (medLyd) lydspiller.spil('tryk');
     this.glemLinje();
     this.katalog.vis(v === 'tog');
+    this.visZoner();
     this.scene.saetTegner(v === 'spor' || v === 'vej' ? this.sporTegner(v) : v === 'visk' ? this.viskTegner() : null);
+  }
+
+  /** Felterne, hvor en station kan bygges, ses kun med station-knappen. */
+  private visZoner(): void {
+    this.byLag.tegnZoner(this.vaerktoej === 'station', (k, r) => !!this.passagerer.stationsBy(this.spor, k, r, this.maaStation));
   }
 
   /** Et punkt i verden (designets pixel) i ternenes tal. */
@@ -361,6 +392,7 @@ export class Spil {
           const ramt = this.ramtVogn(wx, wy);
           if (ramt) {
             this.flok.fjern(ramt.tog);
+            this.passagerer.tomToget(ramt.tog);
             lydspiller.spil('puf');
           } else this.trykPaaBil(wx, wy);
           return;
@@ -386,12 +418,33 @@ export class Spil {
     for (const t of [...this.flok.tog]) {
       if (t.tilpas(nyt, foer)) continue;
       this.flok.fjern(t);
+      this.passagerer.tomToget(t);
       loeftet = true;
     }
     if (loeftet) lydspiller.spil('puf');
     this.sporLag.tegn(this.spor);
     save(this.lager, this.noegle(), this.spor.gem());
+    if (this.passagerer.tilpas(this.spor).length > 0) this.gemStationer();
+    this.visZoner();
     this.nyeVeje();
+  }
+
+  private gemStationer(): void {
+    this.byLag.tegnStationer(this.spor, this.passagerer);
+    save(this.lager, this.stationNoegle, this.passagerer.gem());
+  }
+
+  /** Station-knappen: et tryk på et lige spor tæt ved en by bygger byens station (eller flytter den dertil). */
+  bygStation(k: number, r: number): boolean {
+    const st = this.passagerer.byg(this.spor, k, r, this.maaStation);
+    if (!st) {
+      lydspiller.spil('forkert');
+      return false;
+    }
+    this.gemStationer();
+    lydspiller.spil('plop');
+    lydspiller.spil('station');
+    return true;
   }
 
   /** Nye veje er lagt (eller fjernet): gem dem. */
@@ -418,9 +471,10 @@ export class Spil {
   private trykPaaKortet(wx: number, wy: number): void {
     if (this.trykPaaToget(wx, wy)) return;
     if (this.trykPaaBil(wx, wy)) return;
+    const t = this.tern(wx, wy);
+    if (this.vaerktoej === 'station') return void this.bygStation(Math.round(t.x), Math.round(t.y));
     if (this.trykPaaSkifte(wx, wy)) return;
     if (this.vaerktoej !== 'tog') return;
-    const t = this.tern(wx, wy);
     const { type, vogne } = this.katalog.valg;
     if (!this.nytTog(Math.round(t.x), Math.round(t.y), type, vogne)) return void lydspiller.spil('forkert');
     lydspiller.spil('saet');
@@ -517,14 +571,21 @@ export class Spil {
     if (!tog) return false;
     tog.type = info.type;
     tog.fart = info.fart;
-    return this.flok.tilfoej(this.spor, tog);
+    return this.flok.tilfoej(this.spor, tog, (g) => this.passagerer.tomToget(g));
   }
 
   /** Tiden går. */
   tik(dt: number): void {
     const d = Math.min(dt, 0.1);
-    this.flok.opdater(this.spor, d);
-    this.togLag.tegn(this.spor, this.flok.tog, this.iTunnel, d);
+    this.passagerer.tik(d);
+    this.flok.opdater(this.spor, d, (t, dt) => {
+      // Godstog kører forbi stationerne.
+      const station = togInfo(t.type).passagerer ? (k: number, r: number) => !!this.passagerer.stationPaa(k, r) : undefined;
+      const ved = t.opdater(this.spor, dt, station);
+      if (ved) this.vedStation(t, ved[0], ved[1]);
+    });
+    this.togLag.tegn(this.spor, this.flok.tog, this.iTunnel, d, (t) => this.passagerer.iTog(t).map((p) => this.byLag.farveTil(p.til)));
+    this.byLag.opdater(this.spor, this.passagerer, d);
     // Bommene går ned, når toget nærmer sig en overkørsel, og klokken ringer, så længe de er nede.
     const vogne = this.flok.tog.flatMap((t) => t.vogne(this.spor).map((v) => punkt(this.spor, v)));
     this.bomme.opdater(d, vogne);
@@ -535,9 +596,27 @@ export class Spil {
     this.flytHammer();
   }
 
+  /** Toget holder ved en station: klokken ringer, passagererne til byen står af og går glade ind, og nye stiger på. */
+  private vedStation(tog: Tog, k: number, r: number): void {
+    const o = this.passagerer.holdVed(k, r, tog);
+    if (!o) return;
+    lydspiller.spil('station');
+    if (o.af.length > 0) {
+      this.byLag.ankomst(this.spor, o.station, o.af);
+      lydspiller.spil('frem');
+    }
+    if (o.paa.length > 0) lydspiller.spil('paa');
+  }
+
+  /** Passagerer, der lige er steget af og går ind i en by (til browsertestene). */
+  get paaVej(): number {
+    return this.byLag.paaVej;
+  }
+
   /** Til browsertestene: sæt ét tog (det almindelige med to vogne) på et tern, i stedet for dem, der kører. */
   saetTog(k: number, r: number): boolean {
     for (const t of [...this.flok.tog]) this.flok.fjern(t);
+    this.passagerer.tomToget();
     return this.nytTog(k, r, 'brio', 2);
   }
 
@@ -548,6 +627,7 @@ export class Spil {
     this.sporLag.fjern();
     this.togLag.fjern();
     this.katalog.fjern();
+    this.byLag.fjern();
     this.vejLag.fjern();
     this.rod.remove();
   }

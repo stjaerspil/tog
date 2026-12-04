@@ -19,7 +19,13 @@ export interface MenuPunkt {
   ikon: string;
   tekst: string;
   taendt?: boolean;
-  tryk?: (p: { taendt?: boolean; opdater(nyt: { ikon?: string; tekst?: string; taendt?: boolean }): unknown }) => void;
+  tryk?: (p: PunktHaandtag) => void;
+}
+/** Et punkt, som det står i menuen. */
+export interface PunktHaandtag {
+  taendt?: boolean;
+  opdater(nyt: { ikon?: string; tekst?: string; taendt?: boolean }): PunktHaandtag;
+  fjern(): void;
 }
 
 export interface Player {
@@ -42,7 +48,11 @@ export const NO_PLAYER: Mig = { loggedIn: false, player: null, roles: [] };
 declare global {
   interface Window {
     Stjaer?: { portal: string; mig(): Promise<Mig>; logInd(): void; skiftSpiller(): void };
-    StjaerTop?: { start(top: HTMLElement | null, valg?: { punkter?: MenuPunkt[] }): Promise<Mig>; luk(): void };
+    StjaerTop?: {
+      start(top: HTMLElement | null, valg?: { punkter?: MenuPunkt[] }): Promise<Mig>;
+      punkt(def: MenuPunkt): PunktHaandtag;
+      luk(): void;
+    };
     StjaerLyd?: { tryk(): void; plop(): void; rigtigt(): void; forkert(): void; sluk(off: boolean): void; erSlukket(): boolean };
   }
 }
@@ -79,5 +89,14 @@ export async function startTop(punkter: MenuPunkt[] = []): Promise<Mig> {
     return await window.StjaerTop.start(null, { punkter });
   } catch {
     return NO_PLAYER;
+  }
+}
+
+/** Læg et af spillets egne punkter i burgermenuen (efter startTop). Uden toppen: null. */
+export function menuPunkt(def: MenuPunkt): PunktHaandtag | null {
+  try {
+    return window.StjaerTop?.punkt(def) ?? null;
+  } catch {
+    return null;
   }
 }

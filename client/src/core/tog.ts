@@ -206,6 +206,8 @@ export const TOGLAENGDE = 2 * NAESE + (VOGNE - 1) * AFSTAND;
 export const FART = 1.4;
 /** Så længe holder toget ved en ende, før det kører tilbage. */
 export const HOLD = 0.8;
+/** Så længe holder toget ved en station (fase 2), mens passagererne står af og på. */
+export const STATIONSHOLD = 2.2;
 
 export class Tog {
   /** Togets forreste punkt (i den retning, det kører). */
@@ -227,6 +229,8 @@ export class Tog {
   fart = FART;
   /** Togets type i kataloget (core/togtyper.ts). */
   type = 'brio';
+  /** Sekunder, toget endnu holder ved en station. */
+  vedStation = 0;
 
   constructor(front: Plads, bag: Plads[] = [], antal = VOGNE) {
     this.front = { ...front };
@@ -356,9 +360,43 @@ export class Tog {
     this.koerer = !this.koerer;
   }
 
-  /** Tiden går `dt` sekunder. */
-  opdater(spor: Spor, dt: number): void {
-    if (!this.koerer || dt <= 0) return;
+  /** Midten af toget (den midterste vogn). */
+  midte(spor: Spor): Plads {
+    return this.bagud(spor, this.laengde / 2).p;
+  }
+
+  /**
+   * Tiden går `dt` sekunder. `station` siger, om der er en station på et tern: kører togets midte forbi midten af
+   * det tern, holder toget dér et stykke tid (STATIONSHOLD), og ternet gives tilbage. Ellers null.
+   */
+  opdater(spor: Spor, dt: number, station?: (k: number, r: number) => boolean): [number, number] | null {
+    if (!this.koerer || dt <= 0) return null;
+    if (this.vedStation > 0) {
+      this.vedStation = Math.max(0, this.vedStation - dt);
+      return null;
+    }
+    const foer = station && this.holder <= 0 ? this.midte(spor) : null;
+    this.opdaterKoersel(spor, dt);
+    if (!station || !foer) return null;
+    if (this.holder > 0) {
+      // Toget er nået til en ende. Står det ved en station (en station tæt ved enden), holder det dér.
+      const t = [...this.bag, this.front].find((p) => station(p.k, p.r));
+      if (!t) return null;
+      this.vedStation = STATIONSHOLD;
+      return [t.k, t.r];
+    }
+    const efter = this.midte(spor);
+    const sammeTern = foer.k === efter.k && foer.r === efter.r;
+    let ved: [number, number] | null = null;
+    if (sammeTern) {
+      if (foer.t < 0.5 && efter.t >= 0.5 && station(efter.k, efter.r)) ved = [efter.k, efter.r];
+    } else if (efter.t >= 0.5 && station(efter.k, efter.r)) ved = [efter.k, efter.r];
+    else if (foer.t < 0.5 && station(foer.k, foer.r)) ved = [foer.k, foer.r];
+    if (ved) this.vedStation = STATIONSHOLD;
+    return ved;
+  }
+
+  private opdaterKoersel(spor: Spor, dt: number): void {
     if (this.holder > 0) {
       this.holder -= dt;
       if (this.holder <= 0) {
