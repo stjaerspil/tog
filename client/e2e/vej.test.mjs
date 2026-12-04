@@ -96,16 +96,16 @@ describe('veje med trafik', () => {
     }
   });
 
-  it('telefon på højkant: alle fire værktøjer kan ses og er mindst 64 punkter', async () => {
+  it('telefon på højkant: alle seks værktøjer kan ses og er mindst 64 punkter', async () => {
     const { context, page, errors } = await open(browser, 'telefon', '/', async () => {});
     try {
-      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setViewportSize({ width: 375, height: 812 });
       await page.waitForSelector('body[data-spil="1"]', { timeout: 20000 });
       const knapper = await page.locator('.vaerktoej [data-knap]').all();
-      assert.equal(knapper.length, 4);
+      assert.equal(knapper.length, 6);
       for (const k of knapper) {
         const b = await k.boundingBox();
-        assert.ok(b.width >= 63.5 && b.x + b.width <= 390, `${await k.getAttribute('data-knap')}: ${b.x} ${b.width}`);
+        assert.ok(b.width >= 63.5 && b.x + b.width <= 375, `${await k.getAttribute('data-knap')}: ${b.x} ${b.width}`);
       }
       assert.deepEqual(errors, []);
     } finally {

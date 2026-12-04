@@ -15,7 +15,8 @@ Som [Age Of Stjær](https://github.com/stjaerspil/age-of-stjaer), hvorfra kort, 
 ```
 client/src/core     spor, tog og kort uden grafik (ingen Phaser eller DOM)
 client/src/render   isometrisk visning, kamera, sporlag og tog
-client/src/ui       knapper og lyd
+client/src/ui       knapper, lyd og musik (se docs/lyd.md)
+client/musik        baggrundsmusik (CC0)
 client/e2e          browsertests med touch i iPad- og telefonstørrelse
 src/Tog.Web         .NET 10-værten (minimal API) med CSP og /healthz
 tests               værtens integrationstests

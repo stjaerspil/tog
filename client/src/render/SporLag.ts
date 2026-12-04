@@ -245,7 +245,13 @@ export class TogLag {
   constructor(private readonly scene: Phaser.Scene) {}
 
   /** Tegn toget (hvert billede). Uden tog skjules det. En vogn, hvis midte er i et tern, hvor `skjult` siger ja (en tunnel), ses ikke. */
-  tegn(spor: Spor, tog: Tog | null, skjult: (k: number, r: number) => boolean = () => false): void {
+  tegn(
+    spor: Spor,
+    tog: Tog | null,
+    skjult: (k: number, r: number) => boolean = () => false,
+    /** Passagererne i toget (fase 2): ballonens farve. To i hver vogn bag lokomotivet. */
+    passagerer: readonly number[] = [],
+  ): void {
     const vogne = tog ? tog.vogne(spor) : [];
     while (this.g.length < vogne.length) this.g.push(this.scene.add.graphics().setScale(SKALA));
     this.g.forEach((g, i) => {
@@ -264,6 +270,8 @@ export class TogLag {
       if (skjult(Math.round(p.x), Math.round(p.y))) return void g.setVisible(false);
       g.setDepth(vognDybde(p.x, p.y));
       this.vogn(g, p.x, p.y, p.rx * vend, p.ry * vend, tegning);
+      const nr = Math.abs(i - tog.loko);
+      if (nr > 0) this.passagerer(g, p.x, p.y, p.rx, p.ry, passagerer.slice((nr - 1) * 2, nr * 2));
     });
   }
 
@@ -283,6 +291,26 @@ export class TogLag {
     // Kasserne bagfra: dem, der står længst tilbage på skærmen, først.
     const sorteret = [...kasser].sort((a, b) => a.z0 - b.z0 || (a.frem - b.frem) * (rx + ry));
     for (const k of sorteret) this.kasse(g, x, y, rx, ry, k);
+  }
+
+  /** Hoveder med balloner, der stikker op af en åben vogn. */
+  private passagerer(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, farver: readonly number[]): void {
+    farver.forEach((farve, i) => {
+      const f = farver.length === 1 ? 0 : i === 0 ? 0.14 : -0.14;
+      const h = iso(x + rx * f, y + ry * f, 24);
+      g.fillStyle(0xf5c9a0, 1);
+      g.fillCircle(h.x, h.y, 4.5);
+      g.lineStyle(1.8, INK, 1);
+      g.strokeCircle(h.x, h.y, 4.5);
+      g.lineStyle(1.5, INK, 1);
+      g.lineBetween(h.x + 3, h.y, h.x + 5, h.y - 12);
+      g.fillStyle(farve, 1);
+      g.fillEllipse(h.x + 5, h.y - 18, 12, 14);
+      g.lineStyle(2, INK, 1);
+      g.strokeEllipse(h.x + 5, h.y - 18, 12, 14);
+      g.fillStyle(0xffffff, 0.65);
+      g.fillCircle(h.x + 2.5, h.y - 21, 2);
+    });
   }
 
   private hjoerner(x: number, y: number, rx: number, ry: number, k: Kasse): [number, number][] {

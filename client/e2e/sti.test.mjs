@@ -41,7 +41,7 @@ describe('spillet under /spil/tog/ på portalens domæne', () => {
   it('henter egne filer under stien og portalen fra roden', async () => {
     const { context, page, errors, hentet, fremmed, fejlet } = await aabn('ipad', STI);
     try {
-      assert.equal(await page.locator('[data-knap] img').count(), 3, 'spor, viskelæder og tog');
+      assert.equal(await page.locator('[data-knap] img').count(), 7, 'spor, vej, viskelæder, tog, station, liv og hammeren');
       assert.deepEqual(await billederErHentet(page), [], 'knappernes billeder er hentet');
       assert.deepEqual(fejlet, [], 'intet fejler');
       assert.deepEqual(fremmed, [], 'intet hentes fra andre domæner eller subdomæner');

@@ -55,6 +55,14 @@ export const LYDE = {
   saet: { dele: [tone(220, 0.12, 'triangle', 0.15, 140)], pause: 60 },
   /** Toget fløjter (to toner, som et damptog). */
   floejt: { dele: [tone(784, 0.55, 'sine', 0.12, 760), tone(988, 0.55, 'sine', 0.1, 950), stoej(0.5, 0.03, 5000)], pause: 400 },
+  // byer og stationer
+  /** Toget holder ved en station: en klokke, der ringer to gange. */
+  station: { dele: [tone(1320, 0.3, 'sine', 0.12, 1300), tone(1760, 0.2, 'sine', 0.05), tone(1320, 0.35, 'sine', 0.12, 1300, 0.3), tone(1760, 0.25, 'sine', 0.05, 1760, 0.3)], pause: 600 },
+  /** Passagerer er kommet frem: en glad lille fanfare. */
+  frem: { dele: [523, 659, 784, 1047].map((f, i) => tone(f, i === 3 ? 0.35 : 0.13, 'triangle', 0.16, f, i * 0.11)), pause: 500 },
+  /** En passager stiger på toget. */
+  paa: { dele: [tone(440, 0.09, 'triangle', 0.14, 700)], pause: 90 },
+
   /** Toget løftes af sporet. */
   puf: { dele: [stoej(0.18, 0.12, 700)], pause: 90 },
 
@@ -95,6 +103,20 @@ export const LYDE = {
   brum: { dele: [tone(95, 0.9, 'sawtooth', 0.07, 120), tone(190, 0.9, 'square', 0.025, 240), stoej(0.9, 0.06, 600)], pause: 700 },
   /** En båd sættes i vandet. */
   plask: { dele: [stoej(0.3, 0.14, 2400), tone(300, 0.15, 'sine', 0.06, 120)], pause: 100 },
+  // lydbilledet (ui/lydbillede.ts): spilles med styrke og retning efter, hvor på skærmen lyden kommer fra
+  /** Damplokomotivets tøf: et pust af damp og et dumpt slag. Stærk og svag skiftes, så det lyder tøf-tøf. */
+  toef: { dele: [stoej(0.16, 0.2, 1100), tone(85, 0.07, 'sine', 0.22, 60)] },
+  toef2: { dele: [stoej(0.12, 0.12, 900), tone(80, 0.05, 'sine', 0.12, 60)] },
+  /** Hjulene over en skinnesamling: klik-klak. */
+  skinne: { dele: [tone(1500, 0.02, 'square', 0.03, 1200), stoej(0.025, 0.05, 4000), tone(1300, 0.02, 'square', 0.025, 1000, 0.11), stoej(0.025, 0.04, 3500, 0.11)] },
+  /** Toget stopper: damp siver ud. */
+  damp: { dele: [stoej(0.9, 0.07, 3500)], pause: 600 },
+  /** En lille fugl kvidrer tre gange. */
+  fugl: { dele: [0, 0.12, 0.24].map((efter) => tone(3200, 0.07, 'sine', 0.05, 4200, efter)) },
+  /** En solsort fløjter op og ned. */
+  fugl2: { dele: [tone(1900, 0.18, 'sine', 0.05, 2700), tone(2600, 0.22, 'sine', 0.045, 1800, 0.2), tone(2200, 0.12, 'sine', 0.035, 2500, 0.48)] },
+  /** Gøgen: kuk-kuk (goeg). */
+  goeg: { dele: [tone(740, 0.28, 'sine', 0.06, 700), tone(590, 0.38, 'sine', 0.06, 560, 0.36)] },
 } satisfies Record<string, Lyd>;
 
 export type LydNavn = keyof typeof LYDE;
