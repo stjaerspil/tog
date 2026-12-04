@@ -1,5 +1,5 @@
 /**
- * Tegningerne af sporet: træskinner som Brio (planens afsnit 11, punkt 5), et lyst træstykke pr. tern med to
+ * Tegningerne af sporet: træskinner som på en legetøjsbane (planens afsnit 11, punkt 5), et lyst træstykke pr. tern med to
  * riller, og en rød stopklods ved en ende. Stykkerne går mellem ternets otte sider (fire lige sider og fire hjørner,
  * så sporet også kan gå skråt): ender, lige stykker, sving, krydsninger og sporskifter. De tegnes én gang på billedarket (tegninger.ts) og lægges på kortet som jorden, så de koster intet at vise.
  *

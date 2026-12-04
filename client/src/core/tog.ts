@@ -228,7 +228,7 @@ export class Tog {
   /** Fart i tern pr. sekund. */
   fart = FART;
   /** Togets type i kataloget (core/togtyper.ts). */
-  type = 'brio';
+  type = 'trae';
   /** Sekunder, toget endnu holder ved en station. */
   vedStation = 0;
 
