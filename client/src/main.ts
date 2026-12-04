@@ -12,6 +12,7 @@ import { tileToScreen } from './render/iso';
 import { lavTogkort } from './core/kort';
 import { browserStore } from './core/profil';
 import { punkt } from './core/tog';
+import type { TogType } from './core/togtyper';
 import { Spil } from './ui/spil';
 import { lydspiller } from './ui/lydspiller';
 
@@ -149,12 +150,17 @@ declare global {
         linje: { tern: [number, number][]; ok: number } | null;
         spor: [number, number, number][];
         tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
+        /** Alle togene, ældste først. */
+        alleTog: { type: string; vogne: number; koerer: boolean; punkter: { x: number; y: number }[] }[];
+        katalog: { synlig: boolean; type: string; vogne: number };
         /** Sporskifterne: tern, stamme, vejen lige ud (hoved), gren, og om skiftet står mod grenen. */
         skifter: { k: number; r: number; stamme: number; hoved: number; gren: number; modGrenen: boolean }[];
       } | null;
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
       saetTog: (kol: number, raek: number) => boolean;
+      /** Sæt et tog mere fra kataloget på sporet. */
+      nytTog: (kol: number, raek: number, type: string, vogne: number) => boolean;
       /** Lad tiden gå (sekunder) med det samme. */
       spol: (sekunder: number) => void;
       lyde: () => string[];
@@ -193,6 +199,16 @@ window.tog = {
             }),
           }
         : null,
+      alleTog: spil.flok.tog.map((g) => ({
+        type: g.type,
+        vogne: g.antal - 1,
+        koerer: g.koerer,
+        punkter: g.vogne(s).map((v) => {
+          const p = punkt(s, v);
+          return { x: p.x, y: p.y };
+        }),
+      })),
+      katalog: { synlig: spil.katalog.synlig, ...spil.katalog.valg },
       skifter: s
         .gem()
         .tern.filter(([k, r]) => s.erSkifte(k, r))
@@ -204,6 +220,7 @@ window.tog = {
     return skaerm(p.x, p.y);
   },
   saetTog: (k, r) => spil?.saetTog(k, r) ?? false,
+  nytTog: (k, r, type, vogne) => spil?.nytTog(k, r, type as TogType, vogne) ?? false,
   spol: (sek) => {
     for (let t = 0; t < sek; t += 0.05) spil?.tik(0.05);
   },

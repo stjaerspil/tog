@@ -194,13 +194,13 @@ function medFraInd(spor: Spor, p: Plads, d: number): Plads {
 /** Hele længden af pladsens tern regnet som i fraInd. */
 const helLaengde = (spor: Spor, p: Plads) => (ende(spor, p) ? 2 : 1) * laengde(spor, p);
 
-/** Togets mål i tern. */
+/** Togets mål i tern. Et tog har som udgangspunkt et lokomotiv og to vogne. */
 export const VOGNE = 3;
 /** Fra næsen af lokomotivet til midten af det. */
 export const NAESE = 0.36;
 /** Mellem midten af to vogne. */
 export const AFSTAND = 0.78;
-/** Hele togets længde, fra forreste til bageste kant. */
+/** Længden af et tog med VOGNE (lokomotivet og to vogne), fra forreste til bageste kant. */
 export const TOGLAENGDE = 2 * NAESE + (VOGNE - 1) * AFSTAND;
 /** Fart i tern pr. sekund. */
 export const FART = 1.4;
@@ -221,26 +221,39 @@ export class Tog {
   holder = 0;
   /** Er lokomotivet forrest? Efter en ende skubber det vognene tilbage. */
   lokoForrest = true;
+  /** Lokomotivet og vognene i alt (mindst 1). */
+  readonly antal: number;
+  /** Fart i tern pr. sekund. */
+  fart = FART;
+  /** Togets type i kataloget (core/togtyper.ts). */
+  type = 'brio';
 
-  constructor(front: Plads, bag: Plads[] = []) {
+  constructor(front: Plads, bag: Plads[] = [], antal = VOGNE) {
     this.front = { ...front };
     this.bag = bag.map((p) => ({ ...p }));
+    this.antal = Math.max(1, Math.round(antal));
   }
 
-  /** Sæt toget på sporet med midten på ternet (k, r). Null, hvis der intet spor er. */
-  static paa(spor: Spor, k: number, r: number): Tog | null {
+  /** Hele togets længde, fra forreste til bageste kant. */
+  get laengde(): number {
+    return 2 * NAESE + (this.antal - 1) * AFSTAND;
+  }
+
+  /** Sæt toget (lokomotiv og vogne, `antal` i alt) på sporet med midten på ternet (k, r). Null, hvis der intet spor er. */
+  static paa(spor: Spor, k: number, r: number, antal = VOGNE): Tog | null {
     const sider = spor.sider(k, r);
     if (sider.length === 0) return null;
     const ind = sider[0];
     const midt: Plads = { k, r, ind, ud: spor.udgang(k, r, ind), t: 0.5 };
+    const L = 2 * NAESE + (Math.max(1, Math.round(antal)) - 1) * AFSTAND;
     // Bagud et halvt tog, og husk ternene. Er sporet kort, står vognene tæt bag lokomotivet.
     const bagud: Plads[] = [];
-    const bagerst = koer(spor, vend(midt), TOGLAENGDE / 2, (p) => bagud.push(p)).p;
+    const bagerst = koer(spor, vend(midt), L / 2, (p) => bagud.push(p)).p;
     const bag = [vend(bagerst), ...bagud.slice(1).reverse().map(vend)];
-    const tog = new Tog(midt, bagud.length > 0 ? bag : []);
+    const tog = new Tog(midt, bagud.length > 0 ? bag : [], antal);
     if (bagud.length === 0) tog.front = vend(bagerst);
     // Og så et halvt tog frem.
-    tog.koerFrem(spor, bagud.length > 0 ? TOGLAENGDE / 2 : TOGLAENGDE);
+    tog.koerFrem(spor, bagud.length > 0 ? L / 2 : L);
     tog.holder = 0;
     return tog;
   }
@@ -257,7 +270,7 @@ export class Tog {
   private trim(spor: Spor): void {
     let d = this.front.t * laengde(spor, this.front);
     let i = this.bag.length - 1;
-    while (i >= 0 && d < TOGLAENGDE) {
+    while (i >= 0 && d < this.laengde) {
       d += laengde(spor, this.bag[i]);
       i--;
     }
@@ -282,13 +295,13 @@ export class Tog {
   /** Midten af hver vogn, forrest først. Vognene følger efter på samme vej (og står tæt ved en ende). */
   vogne(spor: Spor): Plads[] {
     const ud: Plads[] = [];
-    for (let i = 0; i < VOGNE; i++) ud.push(this.bagud(spor, NAESE + i * AFSTAND).p);
+    for (let i = 0; i < this.antal; i++) ud.push(this.bagud(spor, NAESE + i * AFSTAND).p);
     return ud;
   }
 
   /** Nummeret på lokomotivet i vogne(). */
   get loko(): number {
-    return this.lokoForrest ? 0 : VOGNE - 1;
+    return this.lokoForrest ? 0 : this.antal - 1;
   }
 
   /** Står hele toget på sporet? */
@@ -351,7 +364,7 @@ export class Tog {
       if (this.holder <= 0) {
         // Kør tilbage: den bageste kant bliver forrest, og ternene under toget vendes.
         const alle = [...this.bag, this.front];
-        const { p, i } = this.bagud(spor, TOGLAENGDE);
+        const { p, i } = this.bagud(spor, this.laengde);
         this.bag = alle.slice(i + 1).reverse().map(vend);
         this.front = vend(p);
         this.lokoForrest = !this.lokoForrest;
@@ -359,6 +372,6 @@ export class Tog {
       }
       return;
     }
-    if (this.koerFrem(spor, FART * dt) > 0) this.holder = HOLD;
+    if (this.koerFrem(spor, this.fart * dt) > 0) this.holder = HOLD;
   }
 }
