@@ -111,21 +111,21 @@ export class Katalog {
     private readonly lager: KeyValueStore,
     spiller: string | null,
   ) {
-    this.noegle = storageKey(spiller, 'katalog');
+    this.noegle = storageKey(spiller, 'togkatalog');
     const gemt = load<Partial<Valg> | null>(lager, this.noegle, null);
     const info = togInfo(String(gemt?.type ?? ''));
     this.valg = { type: info.type, vogne: typeof gemt?.vogne === 'number' ? klemVogne(gemt.vogne) : info.vogne };
 
     this.rod = document.createElement('div');
-    this.rod.className = 'katalog';
+    this.rod.className = 'togkatalog';
     this.rod.hidden = true;
     // Tryk i panelet må ikke nå kortet.
     for (const h of ['pointerdown', 'pointerup', 'click'] as const) this.rod.addEventListener(h, (e) => e.stopPropagation());
 
     const typer = document.createElement('div');
-    typer.className = 'katalog-typer';
+    typer.className = 'togkatalog-typer';
     for (const t of KATALOG) {
-      const b = knap(`tog-${t.type}`, 'katalog-tog');
+      const b = knap(`tog-${t.type}`, 'togkatalog-tog');
       const c = document.createElement('canvas');
       b.append(c);
       b.addEventListener('click', () => this.vaelgType(t.type));
@@ -134,7 +134,7 @@ export class Katalog {
     }
 
     const antal = document.createElement('div');
-    antal.className = 'katalog-antal';
+    antal.className = 'togkatalog-antal';
     const minus = knap('faerre', 'knap lille');
     minus.append(this.ikon('minus'));
     minus.addEventListener('click', () => this.saetVogne(this.valg.vogne - 1));
@@ -142,10 +142,10 @@ export class Katalog {
     plus.append(this.ikon('plus'));
     plus.addEventListener('click', () => this.saetVogne(this.valg.vogne + 1));
     const midt = document.createElement('div');
-    midt.className = 'katalog-valgt';
+    midt.className = 'togkatalog-valgt';
     this.stort = document.createElement('canvas');
     this.tal = document.createElement('div');
-    this.tal.className = 'katalog-tal';
+    this.tal.className = 'togkatalog-tal';
     midt.append(this.stort, this.tal);
     antal.append(minus, midt, plus);
 

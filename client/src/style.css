@@ -119,8 +119,11 @@ body {
     width: 44px;
     height: 44px;
   }
+  /* Seks værktøjer kan ikke være på én linje i 64 punkter: de lægger sig i to rækker. */
   .vaerktoej {
     gap: 6px;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    flex-wrap: wrap;
   }
 }
 
@@ -160,9 +163,82 @@ body {
   }
 }
 
+/* Liv-knappens katalog: landbrugsdyr, dinosaurer og både over værktøjerne. Træk et billede ud på kortet. */
+.katalog {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  pointer-events: none;
+}
+.katalog[hidden] {
+  display: none;
+}
+.katalog .gruppe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 44px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.knap.lille {
+  width: 68px;
+  height: 68px;
+  border-width: 4px;
+  touch-action: none;
+}
+.knap.lille img {
+  width: 50px;
+  height: 50px;
+}
+/* Dyret, der trækkes fra kataloget: det står over fingeren. */
+.spoegelse {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  margin: -96px 0 0 -36px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.3));
+}
+.spoegelse[hidden] {
+  display: none;
+}
+@media (max-height: 500px) {
+  .katalog {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+  .knap.lille {
+    width: 64px;
+    height: 64px;
+  }
+  .knap.lille img {
+    width: 46px;
+    height: 46px;
+  }
+}
+@media (max-width: 480px) {
+  .katalog {
+    bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .katalog .gruppe {
+    gap: 4px;
+    padding: 4px;
+  }
+  .knap.lille {
+    width: 64px;
+    height: 64px;
+  }
+}
+
 /* ---------- Togkataloget (ui/katalog.ts): billeder af togene og minus/plus for vognene. ----------
    Det står ude til højre under burgermenuen, så midten af kortet er fri til at sætte togene. */
-.katalog {
+.togkatalog {
   position: absolute;
   right: max(16px, env(safe-area-inset-right, 0px));
   top: 104px;
@@ -177,16 +253,16 @@ body {
   pointer-events: auto;
   box-sizing: border-box;
 }
-.katalog[hidden] {
+.togkatalog[hidden] {
   display: none;
 }
-.katalog-typer {
+.togkatalog-typer {
   display: grid;
   grid-template-columns: repeat(2, 104px);
   grid-auto-rows: 72px;
   gap: 8px;
 }
-.katalog-tog {
+.togkatalog-tog {
   width: 104px;
   height: 72px;
   padding: 0;
@@ -196,40 +272,40 @@ body {
   cursor: pointer;
   touch-action: manipulation;
 }
-.katalog-tog.on {
+.togkatalog-tog.on {
   background: var(--gul);
   border-color: var(--blaa);
 }
-.katalog-tog canvas,
-.katalog-valgt canvas {
+.togkatalog-tog canvas,
+.togkatalog-valgt canvas {
   display: block;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
 /* Det valgte tog med alle vognene øverst, minus og plus under. */
-.katalog-antal {
+.togkatalog-antal {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
 }
-.katalog-valgt {
+.togkatalog-valgt {
   position: relative;
   order: -1;
   flex: 0 0 100%;
   height: 72px;
 }
-.knap.lille {
+.togkatalog .knap.lille {
   width: 72px;
   height: 72px;
   flex: none;
 }
-.knap.lille img {
+.togkatalog .knap.lille img {
   width: 56px;
   height: 56px;
 }
-.katalog-tal {
+.togkatalog-tal {
   position: absolute;
   right: -4px;
   top: -8px;
@@ -245,22 +321,22 @@ body {
 
 /* Telefon på højkant: lidt mindre billeder. */
 @media (max-width: 500px) {
-  .katalog {
+  .togkatalog {
     top: 92px;
     width: 196px;
   }
-  .katalog-typer {
+  .togkatalog-typer {
     grid-template-columns: repeat(2, 84px);
     grid-auto-rows: 64px;
   }
-  .katalog-tog {
+  .togkatalog-tog {
     width: 84px;
     height: 64px;
   }
 }
 /* Telefon på langs: alle tog på én række over værktøjerne, så kataloget ikke når op til toppen. */
 @media (max-height: 500px) {
-  .katalog {
+  .togkatalog {
     top: auto;
     right: auto;
     width: auto;
@@ -269,30 +345,30 @@ body {
     padding: 8px;
     gap: 6px;
   }
-  .katalog-typer {
+  .togkatalog-typer {
     grid-template-columns: repeat(8, 70px);
     grid-auto-rows: 64px;
     gap: 6px;
   }
-  .katalog-tog {
+  .togkatalog-tog {
     width: 70px;
     height: 64px;
     border-radius: 14px;
   }
-  .katalog-antal {
+  .togkatalog-antal {
     flex-wrap: nowrap;
     align-items: center;
   }
-  .katalog-valgt {
+  .togkatalog-valgt {
     order: 0;
     flex: 1;
     height: 64px;
   }
-  .knap.lille {
+  .togkatalog .knap.lille {
     width: 64px;
     height: 64px;
   }
-  .knap.lille img {
+  .togkatalog .knap.lille img {
     width: 50px;
     height: 50px;
   }

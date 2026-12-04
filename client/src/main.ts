@@ -195,6 +195,11 @@ declare global {
         koeretoejer: { slags: string; x: number; y: number; holder: boolean }[];
         /** Overkørslerne: tern, hvor langt nede bommene er (0 til 1), og om et tog er nær. */
         overkoersler: { k: number; r: number; nede: number; tog: boolean }[];
+        /** Dyrene og bådene: art, stedet, hovedets retning, og om de ser på et tog. Og det valgte i kataloget. */
+        liv: { art: string; x: number; y: number; hx: number; hy: number; kigger: boolean; hop: boolean }[];
+        livValgt: string;
+        /** Dyr, der vises med deres billede (arket er hentet). */
+        livBilleder: number;
       } | null;
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
@@ -273,6 +278,9 @@ window.tog = {
         return { slags: b.slags, x: p.x, y: p.y, holder: b.holder };
       }),
       overkoersler: spil.bomme.liste.map(({ k, r, nede, tog }) => ({ k, r, nede, tog })),
+      liv: spil.liv.liv.vaesner.map((v) => ({ art: v.art, x: v.x, y: v.y, hx: v.hx, hy: v.hy, kigger: v.kigger, hop: v.hop > 0 })),
+      livValgt: spil.liv.valgt,
+      livBilleder: spil.liv.billeder,
     };
   },
   sted: (x, y) => {
