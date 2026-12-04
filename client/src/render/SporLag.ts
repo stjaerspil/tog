@@ -5,7 +5,7 @@
  * sporskifter og broer over vand. Inde i et bjerg ses sporet ikke, kun tunnelåbningerne, hvor det går ind og ud.
  * Ved hvert sporskifte står et stort håndtag, og en hvid pil på sporet viser, hvor toget kører hen.
  *
- * Toget er tre kasser (lokomotiv og to vogne), som tegnes med Phasers Graphics som rigtige kasser set skråt oppefra,
+ * Togene er kasser (render/togTegning.ts), som tegnes med Phasers Graphics som rigtige kasser set skråt oppefra,
  * så de drejer pænt i alle retninger gennem svingene. En vogn i en tunnel ses ikke.
  */
 import Phaser from 'phaser';
@@ -17,6 +17,8 @@ import { tileToScreen } from './iso';
 import { RAMMER, SKALA } from './tegninger';
 import { bagside } from './sporTegning';
 import { pyntDybde, vognDybde } from './dybde';
+import { moerk, roegSted, vognFlader, vognTegning, type Flade } from './togTegning';
+import type { TogType } from '../core/togtyper';
 
 const INK = 0x2b2420;
 /** Dybden for sporet: over jorden og den flade pynt, under alt, der står op. */
@@ -211,89 +213,89 @@ export class SporLag {
   }
 }
 
-/** En kasse på en vogn: midten langs vognen (`frem`), bredden og længden i tern, og højden fra z0 til z1 i pixel. */
-interface Kasse {
-  frem: number;
-  laengde: number;
-  bredde: number;
-  z0: number;
-  z1: number;
-  farve: number;
-  top?: number;
+/** Mal togenes flader (render/togTegning.ts) med Phaser: fyld, kontur og tykke streger. */
+function malFlader(g: Phaser.GameObjects.Graphics, flader: Flade[]): void {
+  for (const f of flader) {
+    if (f.linje) {
+      g.lineStyle(f.linje, f.fyld, 1);
+      g.beginPath();
+      f.pkt.forEach((q, j) => (j === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
+      g.strokePath();
+      continue;
+    }
+    g.beginPath();
+    f.pkt.forEach((q, j) => (j === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
+    g.closePath();
+    if ((f.alfa ?? 1) > 0) {
+      g.fillStyle(f.fyld, f.alfa ?? 1);
+      g.fillPath();
+    }
+    if (f.streg) {
+      g.lineStyle(1.6, INK, 1);
+      g.strokePath();
+    }
+  }
 }
 
-const moerk = (c: number, f: number) => Phaser.Display.Color.IntegerToColor(c).darken(f).color;
-
-/** Lokomotivet: et sort chassis, en blå kedel med skorsten foran og et rødt førerhus bagerst. */
-const LOKO: Kasse[] = [
-  { frem: 0, laengde: 0.7, bredde: 0.4, z0: 2, z1: 9, farve: 0x3a3330 },
-  { frem: 0.11, laengde: 0.4, bredde: 0.3, z0: 9, z1: 23, farve: 0x2f6fd6 },
-  { frem: 0.23, laengde: 0.09, bredde: 0.11, z0: 23, z1: 36, farve: 0x3a3330 },
-  { frem: -0.2, laengde: 0.27, bredde: 0.38, z0: 9, z1: 33, farve: 0xe8483d },
-  { frem: -0.2, laengde: 0.32, bredde: 0.43, z0: 33, z1: 37, farve: 0x3a3330 },
-];
-/** En vogn: chassis og en åben kasse. */
-const vogn = (farve: number): Kasse[] => [
-  { frem: 0, laengde: 0.66, bredde: 0.4, z0: 2, z1: 9, farve: 0x3a3330 },
-  { frem: 0, laengde: 0.62, bredde: 0.37, z0: 9, z1: 21, farve, top: moerk(farve, 25) },
-];
-const VOGNE = [LOKO, vogn(0xffd23f), vogn(0x5cb848)];
+/** En sky af røg fra et damplokomotiv: hvor den startede (designets pixel) og hvor gammel den er (sekunder). */
+interface Puf {
+  x: number;
+  y: number;
+  alder: number;
+  dybde: number;
+}
+/** Så længe lever en røgsky, og så tit kommer der en ny fra skorstenen, mens toget kører. */
+const PUF_LIV = 1.6;
+const PUF_HVER = 0.28;
 
 export class TogLag {
   private readonly g: Phaser.GameObjects.Graphics[] = [];
+  /** Røgen tegnes for sig, over togene. */
+  private readonly roeg: Phaser.GameObjects.Graphics;
+  private pufs: Puf[] = [];
+  private readonly ur = new Map<Tog, number>();
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene) {
+    this.roeg = scene.add.graphics().setScale(SKALA);
+  }
 
-  /** Tegn toget (hvert billede). Uden tog skjules det. En vogn, hvis midte er i et tern, hvor `skjult` siger ja (en tunnel), ses ikke. */
+  /**
+   * Tegn togene (hvert billede). Hver vogn er sin egen Graphics, så den kan ligge i rigtig dybde. En vogn, hvis midte er
+   * i et tern, hvor `skjult` siger ja (en tunnel), ses ikke.
+   */
   tegn(
     spor: Spor,
-    tog: Tog | null,
+    alle: readonly Tog[],
     skjult: (k: number, r: number) => boolean = () => false,
-    /** Passagererne i toget (fase 2): ballonens farve. To i hver vogn bag lokomotivet. */
-    passagerer: readonly number[] = [],
+    dt = 0,
+    /** Passagererne i hvert tog (fase 2): ballonernes farve. To i hver vogn bag lokomotivet. */
+    passagerer: (t: Tog) => readonly number[] = () => [],
   ): void {
-    const vogne = tog ? tog.vogne(spor) : [];
-    while (this.g.length < vogne.length) this.g.push(this.scene.add.graphics().setScale(SKALA));
-    this.g.forEach((g, i) => {
-      g.clear();
-      g.setVisible(i < vogne.length);
-    });
-    if (!tog) return;
-    vogne.forEach((plads, i) => {
-      const p = punkt(spor, plads);
-      // Lokomotivet vender altid fremad mod sin egen ende af toget, også når det skubber vognene.
-      const loko = i === tog.loko;
-      const vend = loko && !tog.lokoForrest ? -1 : 1;
-      // Vognene har samme farve set fra lokomotivet: den gule nærmest, så den grønne.
-      const tegning = VOGNE[Math.abs(i - tog.loko)] ?? VOGNE[1];
-      const g = this.g[i];
-      if (skjult(Math.round(p.x), Math.round(p.y))) return void g.setVisible(false);
-      g.setDepth(vognDybde(p.x, p.y));
-      this.vogn(g, p.x, p.y, p.rx * vend, p.ry * vend, tegning);
-      const nr = Math.abs(i - tog.loko);
-      if (nr > 0) this.passagerer(g, p.x, p.y, p.rx, p.ry, passagerer.slice((nr - 1) * 2, nr * 2));
-    });
+    this.tegnRoeg(spor, alle, skjult, dt);
+    let n = 0;
+    for (const tog of alle) {
+      const folk = passagerer(tog);
+      tog.vogne(spor).forEach((plads, i) => {
+        const p = punkt(spor, plads);
+        if (skjult(Math.round(p.x), Math.round(p.y))) return;
+        if (n === this.g.length) this.g.push(this.scene.add.graphics().setScale(SKALA));
+        const g = this.g[n++];
+        g.clear();
+        g.setVisible(true);
+        g.setDepth(vognDybde(p.x, p.y));
+        // Lokomotivet vender altid fremad mod sin egen ende af toget, også når det skubber vognene.
+        const vend = i === tog.loko && !tog.lokoForrest ? -1 : 1;
+        // Vognene har samme rækkefølge set fra lokomotivet.
+        const kasser = vognTegning(tog.type as TogType, Math.abs(i - tog.loko));
+        malFlader(g, vognFlader(p.x, p.y, p.rx * vend, p.ry * vend, kasser));
+        const nr = Math.abs(i - tog.loko);
+        if (nr > 0 && folk.length > 0) this.passagerer(g, p.x, p.y, p.rx, p.ry, folk.slice((nr - 1) * 2, nr * 2));
+      });
+    }
+    for (let i = n; i < this.g.length; i++) this.g[i].clear().setVisible(false);
   }
 
-  /** Tegn en vogn med midten i (x, y) og næsen i retningen (rx, ry), alt i ternenes tal. */
-  private vogn(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, kasser: Kasse[]): void {
-    // Skygge på jorden.
-    const sk = this.hjoerner(x, y, rx, ry, { frem: 0, laengde: 0.76, bredde: 0.48, z0: 0, z1: 0, farve: 0 });
-    g.fillStyle(0x000000, 0.18);
-    g.beginPath();
-    sk.forEach(([a, b], i) => {
-      const p = iso(a, b);
-      if (i === 0) g.moveTo(p.x, p.y);
-      else g.lineTo(p.x, p.y);
-    });
-    g.closePath();
-    g.fillPath();
-    // Kasserne bagfra: dem, der står længst tilbage på skærmen, først.
-    const sorteret = [...kasser].sort((a, b) => a.z0 - b.z0 || (a.frem - b.frem) * (rx + ry));
-    for (const k of sorteret) this.kasse(g, x, y, rx, ry, k);
-  }
-
-  /** Hoveder med balloner, der stikker op af en åben vogn. */
+  /** Hoveder med balloner, der stikker op af en vogn. */
   private passagerer(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, farver: readonly number[]): void {
     farver.forEach((farve, i) => {
       const f = farver.length === 1 ? 0 : i === 0 ? 0.14 : -0.14;
@@ -313,45 +315,44 @@ export class TogLag {
     });
   }
 
-  private hjoerner(x: number, y: number, rx: number, ry: number, k: Kasse): [number, number][] {
-    const cx = x + rx * k.frem;
-    const cy = y + ry * k.frem;
-    const l = k.laengde / 2;
-    const b = k.bredde / 2;
-    // rundt om kassen: for-venstre, for-højre, bag-højre, bag-venstre
-    return [
-      [cx + rx * l - ry * b, cy + ry * l + rx * b],
-      [cx + rx * l + ry * b, cy + ry * l - rx * b],
-      [cx - rx * l + ry * b, cy - ry * l - rx * b],
-      [cx - rx * l - ry * b, cy - ry * l + rx * b],
-    ];
-  }
-
-  private kasse(g: Phaser.GameObjects.Graphics, x: number, y: number, rx: number, ry: number, k: Kasse): void {
-    const h = this.hjoerner(x, y, rx, ry, k);
-    const bund = h.map(([a, b]) => iso(a, b, k.z0));
-    const top = h.map(([a, b]) => iso(a, b, k.z1));
-    // De sider, der vender mod os (ned ad skærmen), tegnes. Siden fra hjørne i til i + 1 har sin normal udad.
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      const [ax, ay] = h[i];
-      const [bx, by] = h[j];
-      // Normalen udad i ternenes tal: (dy, -dx) for en kasse, der går rundt med uret på skærmen.
-      const nx = by - ay;
-      const ny = -(bx - ax);
-      const cx = (ax + bx) / 2 - (x + rx * k.frem);
-      const cy = (ay + by) / 2 - (y + ry * k.frem);
-      const ud = nx * cx + ny * cy > 0 ? 1 : -1;
-      // Skærmens y for normalen: (nx + ny) * 16. Peger den nedad, ser vi siden.
-      if ((nx + ny) * ud <= 0) continue;
-      const lys = (nx - ny) * ud > 0 ? 18 : 32;
-      polygon(g, [bund[i], bund[j], top[j], top[i]], moerk(k.farve, lys), INK, 1.6);
+  /** Damplokomotiverne puster røg ud af skorstenen, mens de kører. Skyerne stiger op, vokser og forsvinder. */
+  private tegnRoeg(spor: Spor, alle: readonly Tog[], skjult: (k: number, r: number) => boolean, dt: number): void {
+    for (const p of this.pufs) p.alder += dt;
+    this.pufs = this.pufs.filter((p) => p.alder < PUF_LIV);
+    for (const tog of alle) {
+      const koerer = tog.koerer && tog.holder <= 0;
+      const tid = (this.ur.get(tog) ?? 0) + (koerer ? dt : 0);
+      if (tid < PUF_HVER) {
+        this.ur.set(tog, tid);
+        continue;
+      }
+      this.ur.set(tog, tid - PUF_HVER);
+      const p = punkt(spor, tog.vogne(spor)[tog.loko]);
+      if (skjult(Math.round(p.x), Math.round(p.y))) continue;
+      const vend = tog.lokoForrest ? 1 : -1;
+      const s = roegSted(tog.type as TogType, p.x, p.y, p.rx * vend, p.ry * vend);
+      if (s) this.pufs.push({ x: s.x, y: s.y, alder: 0, dybde: vognDybde(p.x, p.y) + 0.5 });
     }
-    polygon(g, top, k.top ?? k.farve, INK, 1.6);
+    for (const t of [...this.ur.keys()]) if (!alle.includes(t)) this.ur.delete(t);
+    const g = this.roeg;
+    g.clear();
+    if (this.pufs.length === 0) return;
+    g.setDepth(Math.max(...this.pufs.map((p) => p.dybde)));
+    for (const p of this.pufs) {
+      const u = p.alder / PUF_LIV;
+      const r = 4 + 8 * u;
+      const x = p.x + 6 * u;
+      const y = p.y - 4 - 30 * u;
+      g.fillStyle(0xffffff, 0.85 * (1 - u));
+      g.fillCircle(x, y, r);
+      g.fillStyle(0xd9d2c4, 0.5 * (1 - u));
+      g.fillCircle(x + r * 0.3, y + r * 0.3, r * 0.6);
+    }
   }
 
   fjern(): void {
     for (const g of this.g) g.destroy();
     this.g.length = 0;
+    this.roeg.destroy();
   }
 }

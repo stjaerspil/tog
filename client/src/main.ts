@@ -11,7 +11,8 @@ import { SKALA } from './render/tegninger';
 import { tileToScreen } from './render/iso';
 import { lavTogkort } from './core/kort';
 import { browserStore } from './core/profil';
-import { FART, punkt } from './core/tog';
+import { punkt } from './core/tog';
+import type { TogType } from './core/togtyper';
 import { bilPunkt } from './core/trafik';
 import { Spil } from './ui/spil';
 import { lydspiller } from './ui/lydspiller';
@@ -119,19 +120,26 @@ let spil: Spil | null = null;
 /** Musikken og valget af den følger profilen (gemt pr. spiller). */
 musik.start(lager, () => document.body.dataset.player || null);
 
+/** Et fast nummer til hvert tog, så lydbilledet kan følge det. */
+const togNr = new WeakMap<object, number>();
+let naesteTogNr = 1;
+
 /** Togene, som lydbilledet hører dem: hvor lokomotivet er på skærmen (0-1), og om det kører. */
 function lydkilder(): Lydkilde[] {
-  const t = spil?.tog;
-  if (!spil || !t) return [];
-  const p = punkt(spil.spor, t.front);
-  const w = tileToScreen(p.x, p.y);
+  if (!spil) return [];
+  const s0 = spil;
   const k = scene().kamera;
-  const s = k.tilSkaerm(w.x, w.y);
   const kort = scene().kort;
-  const kk = Math.round(p.x);
-  const kr = Math.round(p.y);
-  const iTunnel = kort.indenfor(kk, kr) && kort.hent(kk, kr) === 'bjerg';
-  return [{ id: 1, fart: t.koerer && t.holder <= 0 ? FART : 0, sx: s.x / k.bredde, sy: s.y / k.hoejde, iTunnel }];
+  return s0.flok.tog.map((t) => {
+    if (!togNr.has(t)) togNr.set(t, naesteTogNr++);
+    const p = punkt(s0.spor, t.front);
+    const w = tileToScreen(p.x, p.y);
+    const s = k.tilSkaerm(w.x, w.y);
+    const kk = Math.round(p.x);
+    const kr = Math.round(p.y);
+    const iTunnel = kort.indenfor(kk, kr) && kort.hent(kk, kr) === 'bjerg';
+    return { id: togNr.get(t)!, fart: t.koerer && t.holder <= 0 ? t.fart : 0, sx: s.x / k.bredde, sy: s.y / k.hoejde, iTunnel };
+  });
 }
 let lydlandskab: Lydlandskab | null = null;
 
@@ -176,6 +184,9 @@ declare global {
         linje: { tern: [number, number][]; ok: number } | null;
         spor: [number, number, number][];
         tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
+        /** Alle togene, ældste først. */
+        alleTog: { type: string; vogne: number; koerer: boolean; punkter: { x: number; y: number }[] }[];
+        katalog: { synlig: boolean; type: string; vogne: number };
         /** Sporskifterne: tern, stamme, vejen lige ud (hoved), gren, og om skiftet står mod grenen. */
         skifter: { k: number; r: number; stamme: number; hoved: number; gren: number; modGrenen: boolean }[];
         /** Vejene som [kol, raek, sider] (som sporet). */
@@ -198,6 +209,8 @@ declare global {
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
       saetTog: (kol: number, raek: number) => boolean;
+      /** Sæt et tog mere fra kataloget på sporet. */
+      nytTog: (kol: number, raek: number, type: string, vogne: number) => boolean;
       /** Byerne, stationerne og passagererne (fase 2). */
       passagerer: () => {
         byer: { id: number; farve: string; k: number; r: number }[];
@@ -250,6 +263,16 @@ window.tog = {
             }),
           }
         : null,
+      alleTog: spil.flok.tog.map((g) => ({
+        type: g.type,
+        vogne: g.antal - 1,
+        koerer: g.koerer,
+        punkter: g.vogne(s).map((v) => {
+          const p = punkt(s, v);
+          return { x: p.x, y: p.y };
+        }),
+      })),
+      katalog: { synlig: spil.katalog.synlig, ...spil.katalog.valg },
       skifter: s
         .gem()
         .tern.filter(([k, r]) => s.erSkifte(k, r))
@@ -273,6 +296,7 @@ window.tog = {
     return skaerm(p.x, p.y);
   },
   saetTog: (k, r) => spil?.saetTog(k, r) ?? false,
+  nytTog: (k, r, type, vogne) => spil?.nytTog(k, r, type as TogType, vogne) ?? false,
   passagerer: () => {
     if (!spil) return null;
     const p = spil.passagerer;

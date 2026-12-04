@@ -49,12 +49,15 @@ export interface Ophold {
   paa: Passager[];
 }
 
+/** Nøglen for det fælles tog, når der ikke gives et tog. */
+const ET = Symbol('toget');
+
 export class Passagerer {
   readonly stationer: Station[] = [];
   /** De ventende ved hver by (byens id). */
   readonly ventende = new Map<number, Passager[]>();
-  /** Passagererne i toget. */
-  iToget: Passager[] = [];
+  /** Passagererne i hvert tog (togene er nøglerne). Uden et tog bruges ét fælles tog. */
+  private readonly ombord = new Map<unknown, Passager[]>();
   /** Hvor mange passagerer der er kommet frem i alt (kun til tests: Tog er en sandkasse uden point, Martin 4/12). */
   leveret = 0;
   private naesteNr = 1;
@@ -134,24 +137,36 @@ export class Passagerer {
     return nye;
   }
 
+  /** Alle passagerer i alle togene. */
+  get iToget(): Passager[] {
+    return [...this.ombord.values()].flat();
+  }
+
+  /** Passagererne i ét tog. */
+  iTog(tog: unknown = ET): Passager[] {
+    return this.ombord.get(tog) ?? [];
+  }
+
   /** Toget holder ved stationen på ternet: passagererne til byen står af, og de ventende stiger på. */
-  holdVed(k: number, r: number): Ophold | undefined {
+  holdVed(k: number, r: number, tog: unknown = ET): Ophold | undefined {
     const station = this.stationPaa(k, r);
     if (!station) return undefined;
-    const af = this.iToget.filter((p) => p.til === station.by);
-    this.iToget = this.iToget.filter((p) => p.til !== station.by);
+    const i = this.iTog(tog);
+    const af = i.filter((p) => p.til === station.by);
+    const bliver = i.filter((p) => p.til !== station.by);
     this.leveret += af.length;
     const liste = this.venter(station.by);
-    const plads = Math.max(0, PLADSER - this.iToget.length);
+    const plads = Math.max(0, PLADSER - bliver.length);
     const paa = liste.slice(0, plads);
     this.ventende.set(station.by, liste.slice(plads));
-    this.iToget.push(...paa);
+    this.ombord.set(tog, [...bliver, ...paa]);
     return { station, af, paa };
   }
 
-  /** Toget er væk (løftet af eller sat et nyt sted): passagererne i det går hjem. */
-  tomToget(): void {
-    this.iToget = [];
+  /** Et tog er væk (løftet af eller sat et nyt sted): passagererne i det går hjem. Uden tog: alle togene. */
+  tomToget(tog?: unknown): void {
+    if (tog === undefined) this.ombord.clear();
+    else this.ombord.delete(tog);
   }
 
   /** Stationerne, som de gemmes: [by, kol, raek]. Passagererne gemmes ikke. */

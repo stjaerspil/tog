@@ -235,3 +235,141 @@ body {
     height: 64px;
   }
 }
+
+/* ---------- Togkataloget (ui/katalog.ts): billeder af togene og minus/plus for vognene. ----------
+   Det står ude til højre under burgermenuen, så midten af kortet er fri til at sætte togene. */
+.togkatalog {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  top: 104px;
+  width: 236px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--skygge);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.togkatalog[hidden] {
+  display: none;
+}
+.togkatalog-typer {
+  display: grid;
+  grid-template-columns: repeat(2, 104px);
+  grid-auto-rows: 72px;
+  gap: 8px;
+}
+.togkatalog-tog {
+  width: 104px;
+  height: 72px;
+  padding: 0;
+  border-radius: 18px;
+  border: 4px solid #fff;
+  background: #e9f4e3;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.togkatalog-tog.on {
+  background: var(--gul);
+  border-color: var(--blaa);
+}
+.togkatalog-tog canvas,
+.togkatalog-valgt canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Det valgte tog med alle vognene øverst, minus og plus under. */
+.togkatalog-antal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.togkatalog-valgt {
+  position: relative;
+  order: -1;
+  flex: 0 0 100%;
+  height: 72px;
+}
+.togkatalog .knap.lille {
+  width: 72px;
+  height: 72px;
+  flex: none;
+}
+.togkatalog .knap.lille img {
+  width: 56px;
+  height: 56px;
+}
+.togkatalog-tal {
+  position: absolute;
+  right: -4px;
+  top: -8px;
+  min-width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--blaa);
+  color: #fff;
+  font: 800 26px/40px system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Telefon på højkant: lidt mindre billeder. */
+@media (max-width: 500px) {
+  .togkatalog {
+    top: 92px;
+    width: 196px;
+  }
+  .togkatalog-typer {
+    grid-template-columns: repeat(2, 84px);
+    grid-auto-rows: 64px;
+  }
+  .togkatalog-tog {
+    width: 84px;
+    height: 64px;
+  }
+}
+/* Telefon på langs: alle tog på én række over værktøjerne, så kataloget ikke når op til toppen. */
+@media (max-height: 500px) {
+  .togkatalog {
+    top: auto;
+    right: auto;
+    width: auto;
+    left: max(16px, env(safe-area-inset-left, 0px));
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    padding: 8px;
+    gap: 6px;
+  }
+  .togkatalog-typer {
+    grid-template-columns: repeat(8, 70px);
+    grid-auto-rows: 64px;
+    gap: 6px;
+  }
+  .togkatalog-tog {
+    width: 70px;
+    height: 64px;
+    border-radius: 14px;
+  }
+  .togkatalog-antal {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .togkatalog-valgt {
+    order: 0;
+    flex: 1;
+    height: 64px;
+  }
+  .togkatalog .knap.lille {
+    width: 64px;
+    height: 64px;
+  }
+  .togkatalog .knap.lille img {
+    width: 50px;
+    height: 50px;
+  }
+}
