@@ -8,6 +8,7 @@
 //   3. Filer i en vendor/-mappe står i TREDJEPART.json med en tilladt licens.
 //   4. Klientens HTML henter kun scripts, stylesheets og billeder fra spillet selv eller fra portalen.
 //   5. Dockerfile bygger kun på kendte, frie images.
+//   6. Hver lydfil i client/musik står i docs/lyd.md på en linje med licensen CC0.
 // Bygget over tools/licenstjek.mjs i stjaerspil/mini-games.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -121,6 +122,14 @@ export function checkDockerfile(rel, text) {
   return errors;
 }
 
+/** Lydfilerne (navne) mod docs/lyd.md: hver fil skal stå i en tabellinje med CC0. */
+export function checkMusik(filer, doc) {
+  const linjer = doc.split('\n').filter((l) => l.startsWith('|'));
+  return filer
+    .filter((f) => !linjer.some((l) => l.includes('`' + f + '`') && /\bCC0\b/.test(l)))
+    .map((f) => `client/musik/${f}: står ikke i docs/lyd.md med licensen CC0`);
+}
+
 export function checkRepo(root, packagesDir) {
   const files = walk(root);
   const rel = (f) => relative(root, f).split(sep).join('/');
@@ -129,6 +138,11 @@ export function checkRepo(root, packagesDir) {
     ...checkNuget(files.filter((f) => f.endsWith('packages.lock.json')), packagesDir),
     ...checkVendor(root, files),
   ];
+  const musik = join(root, 'client', 'musik');
+  if (existsSync(musik)) {
+    const docSti = join(root, 'docs', 'lyd.md');
+    errors.push(...checkMusik(readdirSync(musik), existsSync(docSti) ? readFileSync(docSti, 'utf8') : ''));
+  }
   for (const file of files) {
     const r = rel(file);
     if (r.startsWith('client/') && /\.html?$/i.test(r)) errors.push(...checkHtml(r, readFileSync(file, 'utf8')));
@@ -155,6 +169,9 @@ function selfTest() {
   must(checkDockerfile('Dockerfile', 'FROM ubuntu:24.04').length === 1, 'ukendt image');
   must(checkDockerfile('Dockerfile', 'FROM node:22-alpine AS client\nFROM mcr.microsoft.com/dotnet/aspnet:10.0\nCOPY --from=client /a /b').length === 0, 'kendte images');
   must(checkDockerfile('Dockerfile', 'FROM node:22 AS a\nFROM a').length === 0, 'byggetrin som image');
+  must(checkMusik(['a.mp3'], '| `a.mp3` | Titel | CC0 |').length === 0, 'musik med CC0');
+  must(checkMusik(['a.mp3', 'b.mp3'], '| `a.mp3` | Titel | CC0 |\n| `b.mp3` | Titel | CC-BY 4.0 |').length === 1, 'musik uden CC0');
+  must(checkMusik(['c.mp3'], 'c.mp3 er CC0').length === 1, 'musik uden tabellinje');
   console.log('Selvtest ok');
 }
 

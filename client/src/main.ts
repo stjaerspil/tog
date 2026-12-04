@@ -11,10 +11,13 @@ import { SKALA } from './render/tegninger';
 import { tileToScreen } from './render/iso';
 import { lavTogkort } from './core/kort';
 import { browserStore } from './core/profil';
-import { punkt } from './core/tog';
+import { FART, punkt } from './core/tog';
 import { bilPunkt } from './core/trafik';
 import { Spil } from './ui/spil';
 import { lydspiller } from './ui/lydspiller';
+import { musik } from './ui/musik';
+import { Lydlandskab } from './ui/lydbillede';
+import type { Lydkilde } from './core/lydbillede';
 
 // Safari må ikke zoome hele siden (knib eller dobbelttryk) eller vise sin egen menu. Kortet zoomer selv.
 for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'contextmenu']) {
@@ -29,6 +32,8 @@ let menuAaben = false;
 /** Hvem spiller? Sporet gemmes pr. profil. Uden svar fra portalen spilles der som gæst. */
 const migKlar = startTop().then((mig) => {
   document.body.dataset.player = mig.player?.id ?? '';
+  // Musikken er et punkt i burgermenuen, under lyden.
+  musik.lavPunkt();
   // Svarede portalen først efter ventetiden, startes spillet igen med profilens eget spor.
   if (spil && spil.spiller !== (mig.player?.id ?? null)) startSpil();
 });
@@ -111,9 +116,30 @@ const scene = () => game.scene.getScene('kort') as KortScene;
 const lager = browserStore();
 let spil: Spil | null = null;
 
+/** Musikken og valget af den følger profilen (gemt pr. spiller). */
+musik.start(lager, () => document.body.dataset.player || null);
+
+/** Togene, som lydbilledet hører dem: hvor lokomotivet er på skærmen (0-1), og om det kører. */
+function lydkilder(): Lydkilde[] {
+  const t = spil?.tog;
+  if (!spil || !t) return [];
+  const p = punkt(spil.spor, t.front);
+  const w = tileToScreen(p.x, p.y);
+  const k = scene().kamera;
+  const s = k.tilSkaerm(w.x, w.y);
+  const kort = scene().kort;
+  const kk = Math.round(p.x);
+  const kr = Math.round(p.y);
+  const iTunnel = kort.indenfor(kk, kr) && kort.hent(kk, kr) === 'bjerg';
+  return [{ id: 1, fart: t.koerer && t.holder <= 0 ? FART : 0, sx: s.x / k.bredde, sy: s.y / k.hoejde, iTunnel }];
+}
+let lydlandskab: Lydlandskab | null = null;
+
 game.events.once('tog-ready', () => {
   document.body.dataset.ready = '1';
   if (kunKort) return;
+  lydlandskab = new Lydlandskab(() => scene().kamera, scene().kort, lydkilder);
+  scene().events.on('update', (_t: number, delta: number) => lydlandskab?.tik(spil?.pause ? 0 : Math.min(0.1, delta / 1000)));
   void venterPaaMig().then(startSpil);
 });
 
@@ -165,9 +191,23 @@ declare global {
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
       saetTog: (kol: number, raek: number) => boolean;
+      /** Byerne, stationerne og passagererne (fase 2). */
+      passagerer: () => {
+        byer: { id: number; farve: string; k: number; r: number }[];
+        stationer: { by: number; k: number; r: number }[];
+        ventende: Record<number, number[]>;
+        iToget: number[];
+        leveret: number;
+        paaVej: number;
+        vedStation: boolean;
+      } | null;
+      /** Byg en station på ternet (som et tryk med station-knappen). */
+      saetStation: (kol: number, raek: number) => boolean;
       /** Lad tiden gå (sekunder) med det samme. */
       spol: (sekunder: number) => void;
       lyde: () => string[];
+      /** Styrken af vind og vand (0-1) lige nu. */
+      sus: () => { vind: number; vand: number };
     };
   }
 }
@@ -222,8 +262,23 @@ window.tog = {
     return skaerm(p.x, p.y);
   },
   saetTog: (k, r) => spil?.saetTog(k, r) ?? false,
+  passagerer: () => {
+    if (!spil) return null;
+    const p = spil.passagerer;
+    return {
+      byer: spil.byer.map((b) => ({ ...b })),
+      stationer: p.stationer.map((s) => ({ ...s })),
+      ventende: Object.fromEntries(p.stationer.map((s) => [s.by, p.venter(s.by).map((x) => x.til)])),
+      iToget: p.iToget.map((x) => x.til),
+      leveret: p.leveret,
+      paaVej: spil.paaVej,
+      vedStation: (spil.tog?.vedStation ?? 0) > 0,
+    };
+  },
+  saetStation: (k, r) => spil?.bygStation(k, r) ?? false,
   spol: (sek) => {
     for (let t = 0; t < sek; t += 0.05) spil?.tik(0.05);
   },
   lyde: () => [...lydspiller.log],
+  sus: () => ({ ...(lydlandskab?.nu ?? { vind: 0, vand: 0 }) }),
 };
