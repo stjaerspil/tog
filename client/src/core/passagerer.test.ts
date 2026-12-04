@@ -199,3 +199,15 @@ describe('Toget ved en station', () => {
     expect(a.front).toEqual(b.front);
   });
 });
+
+describe('Veje og byer', () => {
+  it('veje kan ikke ligge i byernes huse', async () => {
+    const { lavTogkort } = await import('./kort');
+    const { vejKanLigge } = await import('./vej');
+    const kan = vejKanLigge(lavTogkort());
+    for (const b of TOGKORT_BYER) {
+      for (const [k, r] of byTern(b)) expect(kan(k, r)).toBe(false);
+      expect(kan(b.k - 1, b.r)).toBe(true);
+    }
+  });
+});

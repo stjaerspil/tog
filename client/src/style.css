@@ -84,7 +84,7 @@ body {
   border-color: var(--blaa);
 }
 
-/* Værktøjerne nederst til venstre: spor, viskelæder og tog. */
+/* Værktøjerne nederst til venstre: spor, vej, viskelæder og tog. */
 .vaerktoej {
   position: absolute;
   left: max(16px, env(safe-area-inset-left, 0px));
@@ -109,18 +109,18 @@ body {
   }
 }
 
-/* Smal telefon på højkant: fire knapper skal kunne stå på en række, stadig over 64 punkter. */
-@media (max-width: 440px) {
+/* Telefon på højkant: fem værktøjer skal være på én linje, stadig mindst 64 punkter (5 x 64 + 4 x 6 + 16 = 360). */
+@media (max-width: 480px) {
   .vaerktoej .knap {
-    width: 72px;
-    height: 72px;
+    width: 64px;
+    height: 64px;
   }
   .vaerktoej .knap img {
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
   }
   .vaerktoej {
-    gap: 10px;
+    gap: 6px;
   }
 }
 

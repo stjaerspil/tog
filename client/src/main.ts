@@ -12,6 +12,7 @@ import { tileToScreen } from './render/iso';
 import { lavTogkort } from './core/kort';
 import { browserStore } from './core/profil';
 import { punkt } from './core/tog';
+import { bilPunkt } from './core/trafik';
 import { Spil } from './ui/spil';
 import { lydspiller } from './ui/lydspiller';
 
@@ -151,6 +152,12 @@ declare global {
         tog: { koerer: boolean; holder: boolean; lokoForrest: boolean; vogne: { x: number; y: number; skjult: boolean }[] } | null;
         /** Sporskifterne: tern, stamme, vejen lige ud (hoved), gren, og om skiftet står mod grenen. */
         skifter: { k: number; r: number; stamme: number; hoved: number; gren: number; modGrenen: boolean }[];
+        /** Vejene som [kol, raek, sider] (som sporet). */
+        vej: [number, number, number][];
+        /** Køretøjerne på vejene: slags, midten i ternenes tal, og om de holder stille. */
+        koeretoejer: { slags: string; x: number; y: number; holder: boolean }[];
+        /** Overkørslerne: tern, hvor langt nede bommene er (0 til 1), og om et tog er nær. */
+        overkoersler: { k: number; r: number; nede: number; tog: boolean }[];
       } | null;
       /** Et sted i ternenes tal (fx en vogn) som et punkt på siden. */
       sted: (x: number, y: number) => { x: number; y: number };
@@ -209,6 +216,12 @@ window.tog = {
         .gem()
         .tern.filter(([k, r]) => s.erSkifte(k, r))
         .map(([k, r]) => ({ k, r, ...s.skifte(k, r)! })),
+      vej: spil.vej.gem().tern,
+      koeretoejer: spil.trafik.koeretoejer.map((b) => {
+        const p = bilPunkt(spil!.vej, b.p);
+        return { slags: b.slags, x: p.x, y: p.y, holder: b.holder };
+      }),
+      overkoersler: spil.bomme.liste.map(({ k, r, nede, tog }) => ({ k, r, nede, tog })),
     };
   },
   sted: (x, y) => {

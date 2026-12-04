@@ -3,7 +3,11 @@
  *
  * - Spor-knappen: én finger trækker en lige streg (lige eller skråt), og hammeren bygger den. Uden hammeren
  *   forsvinder stregen. Sving og sporskifter kommer af en ny streg fra et spor. To fingre flytter og zoomer kortet.
- * - Viskelæderet: én finger fjerner spor, hvor den går.
+ * - Vej-knappen: veje tegnes på samme måde som spor, men en ny streg fra en vej giver et vejkryds eller en sidevej.
+ *   Biler, traktorer, busser og lastbiler kører selv på vejene (core/trafik.ts), og et tryk på et køretøj dytter.
+ *   Hvor en vej går lige på tværs af et spor, er der en jernbaneoverkørsel: når toget kommer, blinker lysene, klokken
+ *   ringer, og bommene går ned, mens bilerne venter (core/vej.ts og core/bomme.ts).
+ * - Viskelæderet: én finger fjerner spor og vej, hvor den går.
  * - Tog-knappen: et tryk på sporet sætter toget dér (der er ét tog). Én finger flytter kortet.
  * - Et tryk på toget får det til at fløjte og stoppe, og et tryk mere får det til at køre igen.
  * - Station-knappen (fase 2): et tryk på et lige spor tæt ved en by bygger byens station. Ved byer med station kommer
@@ -11,29 +15,37 @@
  * - Trykkes den valgte knap igen, er ingen valgt, og én finger flytter kortet.
  * - Sporskifter, krydsninger, broer og tunneler tegnes med sporet (core/spor.ts og core/sporTerraen.ts). Et tryk på
  *   et sporskifte eller dets håndtag skifter vej med et klonk (med spor-knappen, tog-knappen eller ingen knap valgt).
- * Sporet gemmes i localStorage pr. profil og ligger der igen, når siden genindlæses.
+ * Sporet og vejene gemmes i localStorage pr. profil og ligger der igen, når siden genindlæses.
  *
  * Kun knapper og tryk (click virker med både finger og mus). Ingen tekst, hover, højreklik eller tastatur.
  */
 import { load, save, storageKey, type KeyValueStore } from '../core/profil';
 import { ens, Spor, ternPaaVejen, type Tern } from '../core/spor';
-import { kanBygges, sporLinje, type SporLinje } from '../core/sporLinje';
+import { kanBygges, type SporLinje } from '../core/sporLinje';
 import { kanLigge, kanSkifte, kanSkraa, sporslags } from '../core/sporTerraen';
 import { punkt, Tog } from '../core/tog';
+import { Bomme } from '../core/bomme';
+import { Trafik } from '../core/trafik';
+import { erOverkoersel, linjeMed, overkoersler, passer, vejKanLigge } from '../core/vej';
 import { byPaa, byTern, TOGKORT_BYER, type By } from '../core/byer';
 import { Passagerer } from '../core/passagerer';
 import { ByLag } from '../render/ByLag';
 import type { KortScene, Tegner } from '../render/KortScene';
 import { screenToTile, screenToTileF, TILE_H, tileToScreen } from '../render/iso';
 import { haandtag, SporLag, TogLag } from '../render/SporLag';
+import { VejLag } from '../render/VejLag';
 import { lydspiller } from './lydspiller';
 
-export type Vaerktoej = 'spor' | 'visk' | 'tog' | 'station';
+export type Vaerktoej = 'spor' | 'vej' | 'visk' | 'tog' | 'station';
+/** Det, en streg bygger: spor eller vej. */
+type Net = 'spor' | 'vej';
 
 /** Hvor tæt på toget (i skærmpunkter) et tryk skal være for at ramme det. */
 const RAM_TOG = 44;
 /** Hvor tæt på et sporskiftes håndtag (i skærmpunkter) et tryk skal være (mindst 64 punkter bredt i alt). */
 const RAM_HAANDTAG = 40;
+/** Hvor tæt på et køretøj (i tern) et tryk skal være for at ramme det. */
+const RAM_BIL = 0.45;
 
 function knap(navn: string, ikon: string, tryk: () => void): HTMLButtonElement {
   const b = document.createElement('button');
@@ -64,10 +76,16 @@ export class Spil {
   /** Kan en station ligge på ternet (på jorden, ikke på en bro eller i en tunnel)? */
   private readonly maaStation: (k: number, r: number) => boolean;
   private readonly stationNoegle: string;
+  /** Vejene: et net for sig med samme regler for at tegne som sporet (core/vej.ts). */
+  vej: Spor;
+  readonly trafik = new Trafik();
+  readonly bomme = new Bomme();
   tog: Tog | null = null;
   vaerktoej: Vaerktoej | null = 'spor';
   /** Stregen, der tegnes eller venter på hammeren. */
   private linje: SporLinje | null = null;
+  /** Hvad stregen bygger. */
+  private linjeNet: Net = 'spor';
   /** Ternet, stregen startede i, mens fingeren er nede. */
   private linjeStart: Tern | null = null;
   /** Stregen, der ventede på hammeren, da fingeren kom ned. */
@@ -76,12 +94,16 @@ export class Spil {
   private readonly hammer: HTMLButtonElement;
   /** Sporet, mens viskelæderet er i gang (et knib fortryder det). */
   private visket: Spor | null = null;
+  private visketVej: Spor | null = null;
   /** Hvor fingeren var sidst, i ternenes tal. */
   private sidst: { x: number; y: number } | null = null;
   /** Fingeren er gået ud over noget, der ikke kan have spor: der siges kun nej én gang pr. træk. */
   private sagdeNej = false;
   private readonly sporLag: SporLag;
   private readonly togLag: TogLag;
+  private readonly vejLag: VejLag;
+  private readonly vejKanLigge: (k: number, r: number) => boolean;
+  private readonly vejNoegle: string;
   private readonly rod: HTMLElement;
   private readonly knapper = new Map<Vaerktoej, HTMLButtonElement>();
   private readonly kanLigge: (k: number, r: number) => boolean;
@@ -113,19 +135,29 @@ export class Spil {
     this.spor = Spor.laes(load(lager, this.noegle(), null), kort.stoerrelse, terraen, this.kanSkifte, this.kanSkraa) ?? new Spor(kort.stoerrelse);
     // Spor, der blev lagt, før byerne kom, fjernes, hvor husene står.
     for (const b of this.byer) for (const [k, r] of byTern(b)) this.spor.fjern(k, r);
+    this.vejNoegle = storageKey(spiller, 'vej');
+    this.vejKanLigge = vejKanLigge(kort);
+    const graes = vejKanLigge(kort, []);
+    const vej = Spor.laes(load(lager, this.vejNoegle, null), kort.stoerrelse, graes, graes);
+    // Veje, der blev lagt, før byerne kom, fjernes, hvor husene står.
+    for (const b of this.byer) for (const [k, r] of byTern(b)) vej?.fjern(k, r);
+    // En vej, der ikke passer til sporet (gået i stykker), læses ikke.
+    this.vej = vej && passer(this.spor, vej) ? vej : new Spor(kort.stoerrelse);
     this.passagerer = new Passagerer(this.byer);
     this.passagerer.laes(load(lager, this.stationNoegle, null), this.spor, this.maaStation);
     this.sporLag = new SporLag(scene, kort);
+    this.vejLag = new VejLag(scene);
     this.byLag = new ByLag(scene, this.byer);
     this.byLag.tegnStationer(this.spor, this.passagerer);
     this.togLag = new TogLag(scene);
     this.sporLag.tegn(this.spor);
+    this.nyeVeje();
 
     this.rod = document.createElement('div');
     this.rod.className = 'hud';
     const bund = document.createElement('div');
     bund.className = 'vaerktoej';
-    for (const [navn, ikon] of [['spor', 'spor'], ['visk', 'viskelaeder'], ['tog', 'tog'], ['station', 'station']] as const) {
+    for (const [navn, ikon] of [['spor', 'spor'], ['vej', 'vej'], ['visk', 'viskelaeder'], ['tog', 'tog'], ['station', 'station']] as const) {
       const b = knap(navn, ikon, () => this.vaelg(this.vaerktoej === navn ? null : navn));
       this.knapper.set(navn, b);
       bund.append(b);
@@ -153,7 +185,7 @@ export class Spil {
     if (medLyd) lydspiller.spil('tryk');
     this.glemLinje();
     this.visZoner();
-    this.scene.saetTegner(v === 'spor' ? this.sporTegner() : v === 'visk' ? this.viskTegner() : null);
+    this.scene.saetTegner(v === 'spor' || v === 'vej' ? this.sporTegner(v) : v === 'visk' ? this.viskTegner() : null);
   }
 
   /** Felterne, hvor en station kan bygges, ses kun med station-knappen. */
@@ -167,16 +199,29 @@ export class Spil {
     return { x: t.col, y: t.row };
   }
 
+  /** Stregen fra ternet a mod fingeren b i nettet `net`, så den passer til det andet net (overkørsler). */
+  private stregI(net: Net, a: Tern, b: { x: number; y: number }): SporLinje {
+    return net === 'spor'
+      ? linjeMed(this.spor, this.vej, a, b, this.kanLigge, this.kanSkifte, this.kanSkraa)
+      : linjeMed(this.vej, this.spor, a, b, this.vejKanLigge, this.vejKanLigge);
+  }
+
   /**
-   * Spor-knappen: fingeren lægger en lige streg fra trykpunktet (core/sporLinje.ts). Slippes den, venter stregen på
-   * hammeren. Rører fingeren kortet igen, eller vælges en anden knap, forsvinder den.
+   * Spor- og vej-knappen: fingeren lægger en lige streg fra trykpunktet (core/sporLinje.ts). Slippes den, venter
+   * stregen på hammeren. Rører fingeren kortet igen, eller vælges en anden knap, forsvinder den.
    */
-  private sporTegner(): Tegner {
+  private sporTegner(net: Net): Tegner {
     const vis = () => {
       const l = this.linje;
-      this.sporLag.tegn(l && kanBygges(l) ? l.spor : this.spor, l ? l.tern.slice(0, l.ok) : []);
+      const ny = l && kanBygges(l) ? l.spor : null;
+      const lys = l ? l.tern.slice(0, l.ok) : [];
+      if (this.linjeNet === 'spor') {
+        this.sporLag.tegn(ny ?? this.spor, lys);
+        this.vejLag.tegn(this.vej, ny ?? this.spor);
+      } else this.vejLag.tegn(ny ?? this.vej, this.spor, lys);
       this.sporLag.forslag(l?.tern ?? [], l?.ok ?? 0);
     };
+    this.linjeNet = net;
     return {
       ned: (wx, wy) => {
         const p = this.tern(wx, wy);
@@ -191,7 +236,7 @@ export class Spil {
         if (!a) return;
         const forrige = this.linje;
         const foer = forrige === this.ventende ? null : forrige;
-        const l = sporLinje(this.spor, a, this.tern(wx, wy), this.kanLigge, this.kanSkifte, this.kanSkraa);
+        const l = this.stregI(net, a, this.tern(wx, wy));
         this.linje = l.tern.length > 1 ? l : this.ventende;
         if (this.linje === this.ventende) {
           if (forrige !== this.ventende) vis();
@@ -206,10 +251,10 @@ export class Spil {
         this.fingerNede = false;
         this.linjeStart = null;
         if (this.linje === this.ventende) {
-          // Et tryk uden træk: stregen, der ventede, forsvinder. Rammer trykket toget, fløjter det, ellers skifter et
-          // sporskifte vej.
+          // Et tryk uden træk: stregen, der ventede, forsvinder. Rammer trykket toget, fløjter det, rammer det et
+          // køretøj, dytter det, ellers skifter et sporskifte vej.
           this.linje = null;
-          if (!this.trykPaaToget(wx, wy)) this.trykPaaSkifte(wx, wy);
+          if (!this.trykPaaToget(wx, wy) && !this.trykPaaBil(wx, wy)) this.trykPaaSkifte(wx, wy);
           vis();
         }
         this.ventende = null;
@@ -236,6 +281,7 @@ export class Spil {
     this.hammer.hidden = true;
     if (fandtes) {
       this.sporLag.tegn(this.spor);
+      this.vejLag.tegn(this.vej, this.spor);
       this.sporLag.forslag([], 0);
     }
   }
@@ -254,14 +300,15 @@ export class Spil {
     this.linje = null;
     this.sporLag.forslag([], 0);
     this.hammer.hidden = true;
-    this.nytSpor(l.spor);
+    if (this.linjeNet === 'vej') this.nyVej(l.spor);
+    else this.nytSpor(l.spor);
     lydspiller.spil('plop');
   }
 
   /** Stregen, der venter på hammeren (til browsertestene). */
-  linjeNu(): { tern: [number, number][]; ok: number } | null {
+  linjeNu(): { net: Net; tern: [number, number][]; ok: number } | null {
     const l = this.linje;
-    return l ? { tern: l.tern.map(([k, r]) => [k, r]), ok: l.ok } : null;
+    return l ? { net: this.linjeNet, tern: l.tern.map(([k, r]) => [k, r]), ok: l.ok } : null;
   }
 
   /** Hvor hammeren står (CSS-pixel), og om stregen kan bygges. Ingen hammer, mens en finger er på kortet. */
@@ -291,21 +338,29 @@ export class Spil {
   }
 
   private viskTegner(): Tegner {
-    // Der viskes på en kopi, så toget kører videre på det gamle spor, til fingeren slipper.
+    // Der viskes på en kopi, så toget og bilerne kører videre på det gamle, til fingeren slipper. Både spor og vej
+    // fjernes.
     const visk = (k: number, r: number) => {
-      if (this.visket?.fjern(k, r)) {
+      const a = !!this.visket?.fjern(k, r);
+      const b = !!this.visketVej?.fjern(k, r);
+      if (a || b) {
         lydspiller.spil('visk');
         return true;
       }
       return false;
+    };
+    const vis = () => {
+      this.sporLag.tegn(this.visket ?? this.spor);
+      this.vejLag.tegn(this.visketVej ?? this.vej, this.visket ?? this.spor);
     };
     return {
       ned: (wx, wy) => {
         const p = this.tern(wx, wy);
         this.sidst = p;
         this.visket = this.spor.kopi();
-        // Et tryk på toget fløjter, og sletter ikke sporet under det.
-        if (this.ramtVogn(wx, wy) === null && visk(Math.round(p.x), Math.round(p.y))) this.sporLag.tegn(this.visket);
+        this.visketVej = this.vej.kopi();
+        // Et tryk på toget eller et køretøj fløjter eller dytter og sletter ikke det under det.
+        if (this.ramtVogn(wx, wy) === null && !this.bilVed(wx, wy) && visk(Math.round(p.x), Math.round(p.y))) vis();
       },
       flyt: (wx, wy) => {
         const p = this.tern(wx, wy);
@@ -313,22 +368,28 @@ export class Spil {
         this.sidst = p;
         let aendret = false;
         for (const [k, r] of ternPaaVejen(fra, p)) aendret = visk(k, r) || aendret;
-        if (aendret && this.visket) this.sporLag.tegn(this.visket);
+        if (aendret) vis();
       },
       op: (wx, wy) => {
         const nyt = this.visket;
+        const nyVej = this.visketVej;
         this.visket = null;
+        this.visketVej = null;
         this.sidst = null;
-        if (!nyt || nyt.lig(this.spor)) {
-          this.trykPaaToget(wx, wy);
+        const sporAendret = !!nyt && !nyt.lig(this.spor);
+        const vejAendret = !!nyVej && !nyVej.lig(this.vej);
+        if (!sporAendret && !vejAendret) {
+          if (!this.trykPaaToget(wx, wy)) this.trykPaaBil(wx, wy);
           return;
         }
-        this.nytSpor(nyt);
+        if (vejAendret) this.nyVej(nyVej!, false);
+        if (sporAendret) this.nytSpor(nyt!);
       },
       annuller: () => {
         this.visket = null;
+        this.visketVej = null;
         this.sidst = null;
-        this.sporLag.tegn(this.spor);
+        vis();
       },
       kantGlid: () => true,
     };
@@ -347,6 +408,7 @@ export class Spil {
     save(this.lager, this.noegle(), this.spor.gem());
     if (this.passagerer.tilpas(this.spor).length > 0) this.gemStationer();
     this.visZoner();
+    this.nyeVeje();
   }
 
   private gemStationer(): void {
@@ -367,6 +429,20 @@ export class Spil {
     return true;
   }
 
+  /** Nye veje er lagt (eller fjernet): gem dem. */
+  private nyVej(nyt: Spor, tegn = true): void {
+    this.vej = nyt;
+    save(this.lager, this.vejNoegle, this.vej.gem());
+    if (tegn) this.nyeVeje();
+  }
+
+  /** Vejen eller sporet er ændret: tegn vejene, find overkørslerne, og lad trafikken passe til. */
+  private nyeVeje(): void {
+    this.vejLag.tegn(this.vej, this.spor);
+    this.bomme.saet(overkoersler(this.spor, this.vej));
+    this.trafik.tilpas(this.vej, (k, r) => !erOverkoersel(this.spor, this.vej, k, r));
+  }
+
   private nej(): void {
     if (this.sagdeNej) return;
     this.sagdeNej = true;
@@ -376,6 +452,7 @@ export class Spil {
   /** Et tryk på kortet uden tegneværktøj (tog-knappen eller ingen knap valgt). */
   private trykPaaKortet(wx: number, wy: number): void {
     if (this.trykPaaToget(wx, wy)) return;
+    if (this.trykPaaBil(wx, wy)) return;
     const t = this.tern(wx, wy);
     if (this.vaerktoej === 'station') return void this.bygStation(Math.round(t.x), Math.round(t.y));
     if (this.trykPaaSkifte(wx, wy)) return;
@@ -392,6 +469,19 @@ export class Spil {
     if (!this.tog || this.ramtVogn(wx, wy) === null) return false;
     this.tog.tryk();
     lydspiller.spil('floejt');
+    return true;
+  }
+
+  /** Det køretøj, et punkt i verden rammer (lidt over vejen, hvor det ses), eller null. */
+  private bilVed(wx: number, wy: number) {
+    const t = screenToTileF(wx, wy + 8);
+    return this.trafik.ved(this.vej, t.col, t.row, RAM_BIL);
+  }
+
+  /** Rammer trykket et køretøj, dytter det. */
+  private trykPaaBil(wx: number, wy: number): boolean {
+    if (!this.bilVed(wx, wy)) return false;
+    lydspiller.spil('dyt');
     return true;
   }
 
@@ -461,6 +551,13 @@ export class Spil {
     const farver = this.passagerer.iToget.map((p) => this.byLag.farveTil(p.til));
     this.togLag.tegn(this.spor, this.tog, this.iTunnel, farver);
     this.byLag.opdater(this.spor, this.passagerer, d);
+    // Bommene går ned, når toget nærmer sig en overkørsel, og klokken ringer, så længe de er nede.
+    const vogne = this.tog ? this.tog.vogne(this.spor).map((v) => punkt(this.spor, v)) : [];
+    this.bomme.opdater(d, vogne);
+    if (d > 0 && this.bomme.liste.some((o) => o.tog)) lydspiller.spil('klokke');
+    this.trafik.opdater(this.vej, d, (k, r) => this.bomme.lukket(k, r));
+    this.vejLag.tegnBomme(this.vej, this.bomme, d);
+    this.vejLag.tegnTrafik(this.vej, this.trafik);
     this.flytHammer();
   }
 
@@ -495,6 +592,7 @@ export class Spil {
     this.sporLag.fjern();
     this.togLag.fjern();
     this.byLag.fjern();
+    this.vejLag.fjern();
     this.rod.remove();
   }
 }
