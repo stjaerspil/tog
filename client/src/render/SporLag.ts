@@ -17,7 +17,7 @@ import { tileToScreen } from './iso';
 import { RAMMER, SKALA } from './tegninger';
 import { bagside } from './sporTegning';
 import { pyntDybde, vognDybde } from './dybde';
-import { moerk, vognFlader, vognTegning } from './togTegning';
+import { moerk, roegSted, vognFlader, vognTegning, type Flade } from './togTegning';
 import type { TogType } from '../core/togtyper';
 
 const INK = 0x2b2420;
@@ -210,16 +210,58 @@ export class SporLag {
   }
 }
 
+/** Mal togenes flader (render/togTegning.ts) med Phaser: fyld, kontur og tykke streger. */
+function malFlader(g: Phaser.GameObjects.Graphics, flader: Flade[]): void {
+  for (const f of flader) {
+    if (f.linje) {
+      g.lineStyle(f.linje, f.fyld, 1);
+      g.beginPath();
+      f.pkt.forEach((q, j) => (j === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
+      g.strokePath();
+      continue;
+    }
+    g.beginPath();
+    f.pkt.forEach((q, j) => (j === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
+    g.closePath();
+    if ((f.alfa ?? 1) > 0) {
+      g.fillStyle(f.fyld, f.alfa ?? 1);
+      g.fillPath();
+    }
+    if (f.streg) {
+      g.lineStyle(1.6, INK, 1);
+      g.strokePath();
+    }
+  }
+}
+
+/** En sky af røg fra et damplokomotiv: hvor den startede (designets pixel) og hvor gammel den er (sekunder). */
+interface Puf {
+  x: number;
+  y: number;
+  alder: number;
+  dybde: number;
+}
+/** Så længe lever en røgsky, og så tit kommer der en ny fra skorstenen, mens toget kører. */
+const PUF_LIV = 1.6;
+const PUF_HVER = 0.28;
+
 export class TogLag {
   private readonly g: Phaser.GameObjects.Graphics[] = [];
+  /** Røgen tegnes for sig, over togene. */
+  private readonly roeg: Phaser.GameObjects.Graphics;
+  private pufs: Puf[] = [];
+  private readonly ur = new Map<Tog, number>();
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene) {
+    this.roeg = scene.add.graphics().setScale(SKALA);
+  }
 
   /**
    * Tegn togene (hvert billede). Hver vogn er sin egen Graphics, så den kan ligge i rigtig dybde. En vogn, hvis midte er
    * i et tern, hvor `skjult` siger ja (en tunnel), ses ikke.
    */
-  tegn(spor: Spor, alle: readonly Tog[], skjult: (k: number, r: number) => boolean = () => false): void {
+  tegn(spor: Spor, alle: readonly Tog[], skjult: (k: number, r: number) => boolean = () => false, dt = 0): void {
+    this.tegnRoeg(spor, alle, skjult, dt);
     let n = 0;
     for (const tog of alle) {
       tog.vogne(spor).forEach((plads, i) => {
@@ -234,23 +276,50 @@ export class TogLag {
         const vend = i === tog.loko && !tog.lokoForrest ? -1 : 1;
         // Vognene har samme rækkefølge set fra lokomotivet.
         const kasser = vognTegning(tog.type as TogType, Math.abs(i - tog.loko));
-        for (const f of vognFlader(p.x, p.y, p.rx * vend, p.ry * vend, kasser)) {
-          if (f.streg) polygon(g, f.pkt, f.fyld, INK, 1.6);
-          else {
-            g.fillStyle(f.fyld, f.alfa ?? 1);
-            g.beginPath();
-            f.pkt.forEach((q, j) => (j === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
-            g.closePath();
-            g.fillPath();
-          }
-        }
+        malFlader(g, vognFlader(p.x, p.y, p.rx * vend, p.ry * vend, kasser));
       });
     }
     for (let i = n; i < this.g.length; i++) this.g[i].clear().setVisible(false);
   }
 
+  /** Damplokomotiverne puster røg ud af skorstenen, mens de kører. Skyerne stiger op, vokser og forsvinder. */
+  private tegnRoeg(spor: Spor, alle: readonly Tog[], skjult: (k: number, r: number) => boolean, dt: number): void {
+    for (const p of this.pufs) p.alder += dt;
+    this.pufs = this.pufs.filter((p) => p.alder < PUF_LIV);
+    for (const tog of alle) {
+      const koerer = tog.koerer && tog.holder <= 0;
+      const tid = (this.ur.get(tog) ?? 0) + (koerer ? dt : 0);
+      if (tid < PUF_HVER) {
+        this.ur.set(tog, tid);
+        continue;
+      }
+      this.ur.set(tog, tid - PUF_HVER);
+      const p = punkt(spor, tog.vogne(spor)[tog.loko]);
+      if (skjult(Math.round(p.x), Math.round(p.y))) continue;
+      const vend = tog.lokoForrest ? 1 : -1;
+      const s = roegSted(tog.type as TogType, p.x, p.y, p.rx * vend, p.ry * vend);
+      if (s) this.pufs.push({ x: s.x, y: s.y, alder: 0, dybde: vognDybde(p.x, p.y) + 0.5 });
+    }
+    for (const t of [...this.ur.keys()]) if (!alle.includes(t)) this.ur.delete(t);
+    const g = this.roeg;
+    g.clear();
+    if (this.pufs.length === 0) return;
+    g.setDepth(Math.max(...this.pufs.map((p) => p.dybde)));
+    for (const p of this.pufs) {
+      const u = p.alder / PUF_LIV;
+      const r = 4 + 8 * u;
+      const x = p.x + 6 * u;
+      const y = p.y - 4 - 30 * u;
+      g.fillStyle(0xffffff, 0.85 * (1 - u));
+      g.fillCircle(x, y, r);
+      g.fillStyle(0xd9d2c4, 0.5 * (1 - u));
+      g.fillCircle(x + r * 0.3, y + r * 0.3, r * 0.6);
+    }
+  }
+
   fjern(): void {
     for (const g of this.g) g.destroy();
     this.g.length = 0;
+    this.roeg.destroy();
   }
 }

@@ -64,17 +64,28 @@ export function malTog(c: HTMLCanvasElement, type: TogType, vogne: number, maksS
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (b / 2 - ((x0 + x1) / 2) * s), dpr * (h / 2 - ((y0 + y1) / 2) * s));
   ctx.clearRect(x0 - 50, y0 - 50, x1 - x0 + 100, y1 - y0 + 100);
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = hex(INK);
+  ctx.lineCap = 'round';
   for (const f of flader) {
     ctx.beginPath();
     f.pkt.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    if (f.linje) {
+      ctx.lineWidth = f.linje;
+      ctx.strokeStyle = hex(f.fyld);
+      ctx.stroke();
+      continue;
+    }
     ctx.closePath();
-    ctx.globalAlpha = f.alfa ?? 1;
-    ctx.fillStyle = hex(f.fyld);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    if (f.streg) ctx.stroke();
+    if ((f.alfa ?? 1) > 0) {
+      ctx.globalAlpha = f.alfa ?? 1;
+      ctx.fillStyle = hex(f.fyld);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (f.streg) {
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = hex(INK);
+      ctx.stroke();
+    }
   }
 }
 

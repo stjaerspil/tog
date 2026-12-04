@@ -524,7 +524,7 @@ export class Spil {
   tik(dt: number): void {
     const d = Math.min(dt, 0.1);
     this.flok.opdater(this.spor, d);
-    this.togLag.tegn(this.spor, this.flok.tog, this.iTunnel);
+    this.togLag.tegn(this.spor, this.flok.tog, this.iTunnel, d);
     // Bommene går ned, når toget nærmer sig en overkørsel, og klokken ringer, så længe de er nede.
     const vogne = this.flok.tog.flatMap((t) => t.vogne(this.spor).map((v) => punkt(this.spor, v)));
     this.bomme.opdater(d, vogne);
