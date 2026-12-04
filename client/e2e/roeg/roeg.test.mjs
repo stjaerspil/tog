@@ -4,6 +4,7 @@
 // startes i hånden (se ci.yml).
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { BASE_URL, byg, fingre, launch, open, screenshot, spilNu, trykPaaKnap } from '../helpers.mjs';
 
 let browser;
@@ -107,6 +108,34 @@ describe('røgtest', () => {
     try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'ingen vandret rulning');
       await screenshot(page, 'roeg-telefon');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+  it('kommer den fælles top for sent (langsom iPad), tegnes tilbage-pilen og menuens punkter alligevel', async () => {
+    // Toppen svarer længe efter spillets ventetid (3 sekunder, og spillet kan være optaget af at tegne).
+    // Den sidst lagte rute vinder over helpers' egen.
+    const langsomTop = (context) =>
+      context.route(
+        (u) => u.pathname === '/spil/shared/stjaer-top.js',
+        async (r) => {
+          await new Promise((ok) => setTimeout(ok, 9000));
+          await r.fulfill({ path: fileURLToPath(new URL('../../public/shared/stjaer-top.js', import.meta.url)) });
+        },
+      );
+    const { context, page, errors } = await open(browser, 'ipad', STI, langsomTop);
+    try {
+      await page.waitForSelector('body[data-spil="1"]', { timeout: 30000 });
+      await page.waitForSelector('.st-top[data-klar] [data-testid="home"]', { state: 'visible', timeout: 20000 });
+      assert.equal(await page.locator('.st-top').count(), 1, 'toppen tegnes kun én gang');
+      assert.equal(await page.locator('.st-top [data-testid="home"]').getAttribute('href'), '/');
+      const pil = await page.locator('.st-top [data-testid="home"]').boundingBox();
+      const midt = { x: pil.x + pil.width / 2, y: pil.y + pil.height / 2 };
+      assert.ok(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.st-top'), midt), 'pilen ligger øverst og kan trykkes');
+      for (const id of ['punkt-musik', 'punkt-gem-kort', 'punkt-mine-kort', 'punkt-send-kort'])
+        assert.equal(await page.locator(`.st-panel [data-testid="${id}"]`).count(), 1, `${id} ligger i menuen én gang`);
+      await screenshot(page, 'roeg-langsom-top-ipad');
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
