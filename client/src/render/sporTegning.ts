@@ -11,8 +11,8 @@ import { punkt } from '../core/tog';
 import { tileToScreen } from './iso';
 
 const INK = '#2b2420';
-const TRAE = '#f2c98a';
-const RILLE = '#b98a4e';
+export const TRAE = '#f2c98a';
+export const RILLE = '#b98a4e';
 const STOP = '#e8483d';
 const STOP_SIDE = '#b5352c';
 /** Sporets halve bredde og rillernes afstand fra midten, i tern. */
@@ -22,19 +22,19 @@ const RILLER = 0.12;
 type P = { x: number; y: number };
 
 /** Et punkt i forhold til ternets midte (i tern) i designets pixel, løftet `h` op. */
-const iso = (x: number, y: number, h = 0): P => {
+export const iso = (x: number, y: number, h = 0): P => {
   const p = tileToScreen(x, y);
   return { x: p.x, y: p.y - h };
 };
 
-function sti(c: CanvasRenderingContext2D, pkt: P[], luk: boolean): void {
+export function sti(c: CanvasRenderingContext2D, pkt: P[], luk: boolean): void {
   c.beginPath();
   c.moveTo(pkt[0].x, pkt[0].y);
   for (const p of pkt.slice(1)) c.lineTo(p.x, p.y);
   if (luk) c.closePath();
 }
 
-function flade(c: CanvasRenderingContext2D, pkt: P[], fyld: string, bredde = 2): void {
+export function flade(c: CanvasRenderingContext2D, pkt: P[], fyld: string, bredde = 2): void {
   sti(c, pkt, true);
   c.fillStyle = fyld;
   c.fill();
@@ -44,7 +44,7 @@ function flade(c: CanvasRenderingContext2D, pkt: P[], fyld: string, bredde = 2):
   c.stroke();
 }
 
-function streg(c: CanvasRenderingContext2D, pkt: P[], farve: string, bredde: number): void {
+export function streg(c: CanvasRenderingContext2D, pkt: P[], farve: string, bredde: number): void {
   sti(c, pkt, false);
   c.strokeStyle = farve;
   c.lineWidth = bredde;
@@ -61,7 +61,7 @@ const HUL = '#2b2420';
 const sider = (maske: number): Side[] => SIDER.filter((x) => maske & (1 << x));
 
 /** Midterlinjen gennem ternet fra ind til ud (en ende: fra siden ind til midten), i ternenes tal med midten i (0, 0). */
-function midte(ind: Side, ud: Side | null): { x: number; y: number; rx: number; ry: number }[] {
+export function midte(ind: Side, ud: Side | null): { x: number; y: number; rx: number; ry: number }[] {
   // Et lille spor med ternet (1, 1) i midten, så stykket regnes, som toget kører det.
   const s = new Spor(3);
   s.forbind(1, 1, ind);
@@ -72,7 +72,7 @@ function midte(ind: Side, ud: Side | null): { x: number; y: number; rx: number; 
 }
 
 /** Punkterne `d` til siden af midterlinjen. */
-const ved = (m: ReturnType<typeof midte>, d: number) => m.map((p) => iso(p.x - p.ry * d, p.y + p.rx * d));
+export const ved = (m: ReturnType<typeof midte>, d: number) => m.map((p) => iso(p.x - p.ry * d, p.y + p.rx * d));
 
 /** Ét stykke spor: træet og rillerne for hver vej (så to veje i samme tern deler træ, og rillerne ligger øverst). */
 function skinner(c: CanvasRenderingContext2D, veje: ReturnType<typeof midte>[]): void {
