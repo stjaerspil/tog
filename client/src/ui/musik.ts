@@ -4,11 +4,11 @@
  *
  * - Musikken går gennem lydspillerens Web Audio, så styrken kan sættes (også på iPad, hvor <audio>.volume ikke virker).
  *   Filen streames af et <audio>-element, så et langt stykke ikke skal pakkes ud i hukommelsen.
- * - Den starter først ved et tryk (iPad) og spiller stykkerne efter hinanden.
+ * - Den starter først ved et tryk (iPad) og spiller stykkerne i blandet rækkefølge (core/musik.ts `blandListe`).
  * - Punktet 🎵 i menuen slår kun musikken fra. Lyden i menuen slår al lyd fra, også musikken (hændelsen stjaer:lyd).
  * - Valget huskes pr. profil (core/musik.ts). Når siden er skjult (appskift), holder musikken pause.
  */
-import { gemMusik, hentMusik, MUSIK_STYRKE, naesteStykke, SPILLELISTE } from '../core/musik';
+import { blandListe, gemMusik, hentMusik, MUSIK_STYRKE, SPILLELISTE } from '../core/musik';
 import type { KeyValueStore } from '../core/profil';
 import { menuPunkt, type PunktHaandtag } from '../portal';
 import { lydspiller } from './lydspiller';
@@ -26,6 +26,7 @@ class Musik {
   private lyd: HTMLAudioElement | null = null;
   private styrke: GainNode | null = null;
   private nr = 0;
+  private liste: readonly string[] = blandListe(SPILLELISTE, null, Math.random);
   private punkt: PunktHaandtag | null = null;
 
   /** Kobl musikken til profilens lager og lyt efter tryk (iPad giver først lyd efter et tryk). */
@@ -66,7 +67,12 @@ class Musik {
       a.addEventListener('playing', () => this.visKnap());
       a.addEventListener('pause', () => this.visKnap());
       a.addEventListener('ended', () => {
-        this.nr = naesteStykke(this.nr);
+        this.nr++;
+        if (this.nr >= this.liste.length) {
+          // Runden er slut: bland igen, uden at det stykke, der lige spillede, kommer først.
+          this.liste = blandListe(SPILLELISTE, this.liste[this.liste.length - 1] ?? null, Math.random);
+          this.nr = 0;
+        }
         this.saetStykke();
         void a.play().catch(() => undefined);
       });
@@ -85,7 +91,7 @@ class Musik {
   }
 
   private saetStykke(): void {
-    const url = FILER[SPILLELISTE[this.nr]];
+    const url = FILER[this.liste[this.nr]];
     if (this.lyd && url) this.lyd.src = url;
   }
 
