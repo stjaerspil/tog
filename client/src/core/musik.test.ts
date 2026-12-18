@@ -1,6 +1,6 @@
 // Kopieret fra age-of-stjaer @ 850eb31
 import { describe, expect, it } from 'vitest';
-import { gemMusik, hentMusik, MUSIK_STYRKE, naesteStykke, SPILLELISTE } from './musik';
+import { blandListe, gemMusik, hentMusik, MUSIK_STYRKE, SPILLELISTE } from './musik';
 import { memoryStore } from './profil';
 
 describe('musik', () => {
@@ -21,10 +21,24 @@ describe('musik', () => {
     expect(hentMusik(s, null)).toBe(true);
   });
 
-  it('spiller stykkerne efter hinanden og starter forfra', () => {
-    expect(SPILLELISTE[0]).toBe('boernemarch');
-    expect(naesteStykke(0)).toBe(1);
-    expect(naesteStykke(SPILLELISTE.length - 1)).toBe(0);
+  it('har syv forskellige stykker', () => {
+    expect(SPILLELISTE).toHaveLength(7);
+    expect(new Set(SPILLELISTE).size).toBe(7);
+  });
+
+  it('blander alle stykker én gang pr. runde', () => {
+    const runde = blandListe(SPILLELISTE, null, Math.random);
+    expect([...runde].sort()).toEqual([...SPILLELISTE].sort());
+  });
+
+  it('spiller aldrig samme stykke to gange i træk, når en ny runde blandes', () => {
+    for (let k = 0; k < 50; k++) {
+      // Fast tal, der ville lægge 'byen' først.
+      const runde = blandListe(['byen', 'damptoget', 'urvaerket'], 'byen', () => (k % 7) / 7);
+      expect(runde[0]).not.toBe('byen');
+      expect(runde).toHaveLength(3);
+    }
+    expect(blandListe(['a'], 'a', Math.random)).toEqual(['a']);
   });
 
   it('er lavere end lydeffekterne', () => {

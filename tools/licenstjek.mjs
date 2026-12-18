@@ -8,7 +8,8 @@
 //   3. Filer i en vendor/-mappe står i TREDJEPART.json med en tilladt licens.
 //   4. Klientens HTML henter kun scripts, stylesheets og billeder fra spillet selv eller fra portalen.
 //   5. Dockerfile bygger kun på kendte, frie images.
-//   6. Hver lydfil i client/musik står i docs/lyd.md på en linje med licensen CC0.
+//   6. Hver lydfil i client/musik står i docs/lyd.md på en linje med licensen CC0 eller Stable Audio
+//      (vores egen musik, Martin 8/12-2026).
 // Bygget over tools/licenstjek.mjs i stjaerspil/mini-games.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -122,12 +123,15 @@ export function checkDockerfile(rel, text) {
   return errors;
 }
 
-/** Lydfilerne (navne) mod docs/lyd.md: hver fil skal stå i en tabellinje med CC0. */
+/** Licenser, en fil i client/musik må have: CC0 eller musik, vi selv har lavet med Stable Audio (Martin 8/12-2026). */
+export const MUSIK_LICENS = /\bCC0\b|\bStable Audio\b/;
+
+/** Lydfilerne (navne) mod docs/lyd.md: hver fil skal stå i en tabellinje med CC0 eller Stable Audio. */
 export function checkMusik(filer, doc) {
   const linjer = doc.split('\n').filter((l) => l.startsWith('|'));
   return filer
-    .filter((f) => !linjer.some((l) => l.includes('`' + f + '`') && /\bCC0\b/.test(l)))
-    .map((f) => `client/musik/${f}: står ikke i docs/lyd.md med licensen CC0`);
+    .filter((f) => !linjer.some((l) => l.includes('`' + f + '`') && MUSIK_LICENS.test(l)))
+    .map((f) => `client/musik/${f}: står ikke i docs/lyd.md med licensen CC0 eller Stable Audio`);
 }
 
 export function checkRepo(root, packagesDir) {
@@ -172,6 +176,7 @@ function selfTest() {
   must(checkMusik(['a.mp3'], '| `a.mp3` | Titel | CC0 |').length === 0, 'musik med CC0');
   must(checkMusik(['a.mp3', 'b.mp3'], '| `a.mp3` | Titel | CC0 |\n| `b.mp3` | Titel | CC-BY 4.0 |').length === 1, 'musik uden CC0');
   must(checkMusik(['c.mp3'], 'c.mp3 er CC0').length === 1, 'musik uden tabellinje');
+  must(checkMusik(['d.mp3'], '| `d.mp3` | Titel | Stable Audio (egen) |').length === 0, 'musik fra Stable Audio');
   console.log('Selvtest ok');
 }
 
